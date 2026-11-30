@@ -189,21 +189,48 @@ export default function PlanificacionesSemanalesPage() {
       }
       setRoleLoaded(true);
 
-      // 2. Cargar cursos, asignaturas, docentes y planificaciones
+      // 2. Cargar cursos, asignaturas, docentes (solo directivos) y planificaciones (fail-closed)
+      const isDirective =
+        activeRole === "directora" ||
+        activeRole === "admin" ||
+        activeRole === "rectorado";
+
+      if (!isDirective && !activeTeacherId) {
+        const [coursesRes, subjectsRes] = await Promise.all([
+          supabase.from("cursos").select("*").order("orden"),
+          supabase.from("asignaturas").select("*").order("nombre"),
+        ]);
+        if (coursesRes.data) setCourses(coursesRes.data as unknown as Curso[]);
+        if (subjectsRes.data) setSubjects(subjectsRes.data as unknown as Asignatura[]);
+        setTeachers([]);
+        setPlanificaciones([]);
+        setActivePlanForView(null);
+        setLoading(false);
+        return;
+      }
+
+      let plansQuery = supabase
+        .from("planificaciones")
+        .select("*, curso:cursos(id, nombre), asignatura:asignaturas(id, nombre), docente:perfiles_usuarios!docente_id(id, nombres_completos, correo, rol)")
+        .order("semana_numero", { ascending: false })
+        .order("updated_at", { ascending: false });
+
+      if (!isDirective) {
+        plansQuery = plansQuery.eq("docente_id", activeTeacherId);
+      }
+
       const [coursesRes, subjectsRes, teachersRes, plansRes] = await Promise.all([
         supabase.from("cursos").select("*").order("orden"),
         supabase.from("asignaturas").select("*").order("nombre"),
-        supabase.from("perfiles_usuarios").select("*").eq("rol", "docente").order("nombres_completos"),
-        supabase
-          .from("planificaciones")
-          .select("*, curso:cursos(id, nombre), asignatura:asignaturas(id, nombre), docente:perfiles_usuarios!docente_id(id, nombres_completos, correo, rol)")
-          .order("semana_numero", { ascending: false })
-          .order("updated_at", { ascending: false }),
+        isDirective
+          ? supabase.from("perfiles_usuarios").select("*").eq("rol", "docente").order("nombres_completos")
+          : Promise.resolve({ data: [] as PerfilUsuario[] }),
+        plansQuery,
       ]);
 
       if (coursesRes.data) setCourses(coursesRes.data as unknown as Curso[]);
       if (subjectsRes.data) setSubjects(subjectsRes.data as unknown as Asignatura[]);
-      if (teachersRes.data) setTeachers(teachersRes.data as unknown as PerfilUsuario[]);
+      if (teachersRes?.data) setTeachers(teachersRes.data as unknown as PerfilUsuario[]);
 
       if (plansRes.error) throw plansRes.error;
 
@@ -331,9 +358,24 @@ export default function PlanificacionesSemanalesPage() {
         finalDocumentUrl = publicUrlData.publicUrl;
       }
 
+      const normalizedRole = currentUserRole.trim().toLowerCase();
+      const isDirectiveUser =
+        normalizedRole === "directora" ||
+        normalizedRole === "admin" ||
+        normalizedRole === "rectorado";
+      const enforcedDocenteId = isDirectiveUser
+        ? docente_id || currentUserId || teachers[0]?.id
+        : currentUserId;
+
+      if (!enforcedDocenteId) {
+        setUploadError("No se pudo identificar tu perfil docente autenticado.");
+        setIsUploading(false);
+        return;
+      }
+
       // Guardar registro en tabla planificaciones
       const newPlanPayload: any = {
-        docente_id: docente_id || currentUserId || teachers[0]?.id,
+        docente_id: enforcedDocenteId,
         curso_id,
         asignatura_id,
         semana_numero,
@@ -382,6 +424,14 @@ export default function PlanificacionesSemanalesPage() {
   const handleReplaceExistingPlan = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!planToReplace) return;
+
+    const normRole = currentUserRole.trim().toLowerCase();
+    const isDir =
+      normRole === "directora" || normRole === "admin" || normRole === "rectorado";
+    if (!isDir && planToReplace.docente_id !== currentUserId) {
+      setUploadError("No tienes permisos para actualizar planificaciones de otro docente.");
+      return;
+    }
 
     setUploadError(null);
     setIsUploading(true);
@@ -655,13 +705,25 @@ export default function PlanificacionesSemanalesPage() {
         {/* Búsqueda general */}
         <div>
           <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-            Buscar Título o Docente:
+            {roleLoaded &&
+            (currentUserRole === "directora" ||
+              currentUserRole === "admin" ||
+              currentUserRole === "rectorado")
+              ? "Buscar Título o Docente:"
+              : "Buscar Título o Materia:"}
           </label>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
             <input
               type="text"
-              placeholder="Ej. Convivencia, Ciencias..."
+              placeholder={
+                roleLoaded &&
+                (currentUserRole === "directora" ||
+                  currentUserRole === "admin" ||
+                  currentUserRole === "rectorado")
+                  ? "Ej. Convivencia, Ciencias, Laura..."
+                  : "Ej. Convivencia, Ciencias..."
+              }
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -822,17 +884,23 @@ export default function PlanificacionesSemanalesPage() {
                     <Download className="w-4 h-4" />
                   </a>
 
-                  <button
-                    onClick={() => {
-                      setPlanToReplace(activePlanForView);
-                      setShowReplaceModal(true);
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 text-xs font-bold transition-colors shadow-xs"
-                    title="Reemplazar y actualizar el archivo PDF de esta semana"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Actualizar PDF</span>
-                  </button>
+                  {(roleLoaded &&
+                    (currentUserRole === "directora" ||
+                      currentUserRole === "admin" ||
+                      currentUserRole === "rectorado" ||
+                      activePlanForView.docente_id === currentUserId)) && (
+                    <button
+                      onClick={() => {
+                        setPlanToReplace(activePlanForView);
+                        setShowReplaceModal(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 text-xs font-bold transition-colors shadow-xs"
+                      title="Reemplazar y actualizar el archivo PDF de esta semana"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Actualizar PDF</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1014,17 +1082,29 @@ export default function PlanificacionesSemanalesPage() {
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Docente Responsable:
                   </label>
-                  <select
-                    name="docente_id"
-                    defaultValue={currentUserId || teachers[0]?.id || ""}
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  >
-                    {teachers.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.nombres_completos}
-                      </option>
-                    ))}
-                  </select>
+                  {roleLoaded &&
+                  (currentUserRole === "directora" ||
+                    currentUserRole === "admin" ||
+                    currentUserRole === "rectorado") ? (
+                    <select
+                      name="docente_id"
+                      defaultValue={currentUserId || teachers[0]?.id || ""}
+                      className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    >
+                      {teachers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.nombres_completos}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <>
+                      <input type="hidden" name="docente_id" value={currentUserId} />
+                      <div className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-100 text-slate-700 truncate">
+                        {currentUserName}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Fechas de inicio y fin */}
