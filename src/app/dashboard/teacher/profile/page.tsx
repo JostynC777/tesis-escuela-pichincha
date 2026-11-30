@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { findPerfilUsuario } from "@/lib/roleScope";
 import {
   User,
   FileText,
@@ -208,8 +209,10 @@ export default function TeacherProfilePage() {
         let activeEmail = "";
 
         // 1. Consulta el usuario activo con Supabase Auth
+        let authUserId = "";
         try {
           const { data: authData } = await supabase.auth.getUser();
+          if (authData?.user?.id) authUserId = authData.user.id;
           if (authData?.user?.email) {
             activeEmail = authData.user.email;
           }
@@ -223,26 +226,16 @@ export default function TeacherProfilePage() {
             "";
         }
 
-        // 3. Fallback predeterminado si no hay sesión iniciada aún
-        if (!activeEmail) {
-          activeEmail = "mery.chicaiza@pichincha.edu.ec";
-        }
+        // Consulta real a perfiles_usuarios (id primero, fallback ilike correo)
+        const foundProfile = await findPerfilUsuario(authUserId, activeEmail);
 
-        // Consulta real a perfiles_usuarios en Supabase
-        const { data: userData, error: userError } = await supabase
-          .from("perfiles_usuarios")
-          .select("*")
-          .eq("correo", activeEmail.trim().toLowerCase())
-          .single();
-
-        if (userError || !userData) {
-          // Si el correo específico falló, intentar fallback a cualquier docente activo
+        if (!foundProfile) {
           const { data: fallbackUser } = await supabase
             .from("perfiles_usuarios")
             .select("*")
-            .eq("rol", "DOCENTE")
+            .eq("rol", "docente")
             .limit(1)
-            .single();
+            .maybeSingle();
 
           if (fallbackUser) {
             const profile = (fallbackUser as unknown) as DocenteProfile;
@@ -254,7 +247,7 @@ export default function TeacherProfilePage() {
           return;
         }
 
-        const profile = (userData as unknown) as DocenteProfile;
+        const profile = (foundProfile as unknown) as DocenteProfile;
         setTeacherProfile(profile);
 
         // Paso 2: Segunda consulta a asignaciones_docentes filtrando por docente_id

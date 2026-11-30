@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { findPerfilUsuario } from "@/lib/roleScope";
 import {
   School,
   ClipboardList,
@@ -45,9 +46,11 @@ export default function DashboardHubPage() {
       setLoading(true);
       try {
         // 1. Detectar rol del usuario autenticado
+        let authUserId = "";
         let email = "";
         try {
           const { data: authData } = await supabase.auth.getUser();
+          if (authData?.user?.id) authUserId = authData.user.id;
           if (authData?.user?.email) email = authData.user.email;
         } catch {
           // fallback a storage local
@@ -64,15 +67,10 @@ export default function DashboardHubPage() {
           if (storedRole) setUserRole(storedRole.trim().toLowerCase());
         }
 
-        if (email) {
-          const { data: profile } = await supabase
-            .from("perfiles_usuarios")
-            .select("rol")
-            .eq("correo", email.trim().toLowerCase())
-            .maybeSingle();
-
-          if (profile && (profile as { rol?: string }).rol) {
-            setUserRole((profile as { rol: string }).rol.trim().toLowerCase());
+        if (authUserId || email) {
+          const profile = await findPerfilUsuario(authUserId, email);
+          if (profile?.rol) {
+            setUserRole(String(profile.rol).trim().toLowerCase());
           }
         }
 

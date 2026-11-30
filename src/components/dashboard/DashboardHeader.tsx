@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { findPerfilUsuario } from "@/lib/roleScope";
 import {
   Menu,
   Bell,
@@ -135,9 +136,11 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
 
   useEffect(() => {
     async function loadActiveUser() {
+      let authUserId = "";
       let email = "";
       try {
         const { data } = await supabase.auth.getUser();
+        if (data?.user?.id) authUserId = data.user.id;
         if (data?.user?.email) email = data.user.email;
       } catch {}
 
@@ -162,20 +165,9 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
         }
       }
 
-      if (email) {
+      if (authUserId || email) {
         try {
-          const { data } = await supabase
-            .from("perfiles_usuarios")
-            .select("id, nombres_completos, rol, correo")
-            .eq("correo", email.trim().toLowerCase())
-            .single();
-
-          const profile = data as {
-            id?: string;
-            nombres_completos?: string;
-            rol?: string;
-            correo?: string;
-          } | null;
+          const profile = await findPerfilUsuario(authUserId, email);
 
           if (profile) {
             const uId = profile.id || "";

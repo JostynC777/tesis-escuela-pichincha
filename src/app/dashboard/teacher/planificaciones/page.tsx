@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { findPerfilUsuario } from "@/lib/roleScope";
 import {
   Curso,
   Asignatura,
@@ -155,9 +156,11 @@ export default function PlanificacionesSemanalesPage() {
     setLoadError(null);
     try {
       // 1. Obtener usuario activo
+      let authUserId = "";
       let email = "";
       try {
         const { data: authData } = await supabase.auth.getUser();
+        if (authData?.user?.id) authUserId = authData.user.id;
         if (authData?.user?.email) email = authData.user.email;
       } catch (e) {}
 
@@ -171,21 +174,10 @@ export default function PlanificacionesSemanalesPage() {
       let activeTeacherId = "";
       let activeRole = "docente";
 
-      if (email) {
-        const { data: uData } = await supabase
-          .from("perfiles_usuarios")
-          .select("id, nombres_completos, rol, correo, carpeta_drive_url")
-          .eq("correo", email.trim().toLowerCase())
-          .single();
+      if (authUserId || email) {
+        const profile = await findPerfilUsuario(authUserId, email);
 
-        if (uData) {
-          const profile = uData as {
-            id: string;
-            nombres_completos?: string;
-            rol?: string;
-            correo?: string;
-            carpeta_drive_url?: string | null;
-          };
+        if (profile) {
           activeTeacherId = profile.id;
           activeRole = String(profile.rol || "docente").trim().toLowerCase();
           setCurrentUserId(profile.id);

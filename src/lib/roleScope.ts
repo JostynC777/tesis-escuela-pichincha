@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { PerfilUsuario } from "@/types/database.types";
 
 export interface UserScope {
   profileId: string;
@@ -10,10 +11,42 @@ export interface UserScope {
   allowedCourseIds: string[] | null;
 }
 
+/**
+ * Busca el perfil en `perfiles_usuarios` primero por `id = userId`
+ * y, si no existe coincidencia, hace fallback por `correo` case-insensitive (`ilike`).
+ */
+export async function findPerfilUsuario(
+  userId?: string | null,
+  email?: string | null
+): Promise<PerfilUsuario | null> {
+  if (userId) {
+    const { data: byId } = await supabase
+      .from("perfiles_usuarios")
+      .select("*")
+      .eq("id", userId)
+      .maybeSingle();
+    if (byId) return byId as unknown as PerfilUsuario;
+  }
+
+  const cleanEmail = (email || "").trim();
+  if (cleanEmail) {
+    const { data: byEmail } = await supabase
+      .from("perfiles_usuarios")
+      .select("*")
+      .ilike("correo", cleanEmail)
+      .maybeSingle();
+    if (byEmail) return byEmail as unknown as PerfilUsuario;
+  }
+
+  return null;
+}
+
 export async function getUserCourseScope(): Promise<UserScope> {
+  let authUserId = "";
   let email = "";
   try {
     const { data: authData } = await supabase.auth.getUser();
+    if (authData?.user?.id) authUserId = authData.user.id;
     if (authData?.user?.email) email = authData.user.email;
   } catch {
     // ignore
@@ -31,30 +64,18 @@ export async function getUserCourseScope(): Promise<UserScope> {
   let cedula = "";
   let nombresCompletos = "";
 
-  if (email) {
-    const { data: prof } = await supabase
-      .from("perfiles_usuarios")
-      .select("id, rol, cedula, nombres_completos")
-      .eq("correo", email.trim().toLowerCase())
-      .maybeSingle();
-
-    if (prof) {
-      const p = prof as {
-        id: string;
-        rol?: string;
-        cedula?: string | null;
-        nombres_completos?: string;
-      };
-      profileId = p.id;
-      rol = String(p.rol || "docente").trim().toLowerCase();
-      cedula = p.cedula || "";
-      nombresCompletos = p.nombres_completos || "";
-    } else if (typeof window !== "undefined") {
-      const storedRole =
-        sessionStorage.getItem("escuela_user_role") ||
-        localStorage.getItem("escuela_user_role");
-      if (storedRole) rol = storedRole.trim().toLowerCase();
-    }
+  const prof = await findPerfilUsuario(authUserId, email);
+  if (prof) {
+    profileId = prof.id;
+    rol = String(prof.rol || "docente").trim().toLowerCase();
+    cedula = prof.cedula || "";
+    nombresCompletos = prof.nombres_completos || "";
+    if (!email && prof.correo) email = prof.correo;
+  } else if (typeof window !== "undefined") {
+    const storedRole =
+      sessionStorage.getItem("escuela_user_role") ||
+      localStorage.getItem("escuela_user_role");
+    if (storedRole) rol = storedRole.trim().toLowerCase();
   }
 
   const isAdmin =

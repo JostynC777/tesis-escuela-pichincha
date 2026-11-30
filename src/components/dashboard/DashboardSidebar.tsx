@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { findPerfilUsuario } from "@/lib/roleScope";
 
 function getInitials(name: string | undefined | null): string {
   if (!name) return "DOC";
@@ -52,9 +53,11 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
 
   useEffect(() => {
     async function loadActiveUser() {
+      let authUserId = "";
       let email = "";
       try {
         const { data } = await supabase.auth.getUser();
+        if (data?.user?.id) authUserId = data.user.id;
         if (data?.user?.email) email = data.user.email;
       } catch (err) {}
 
@@ -79,20 +82,9 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
         }
       }
 
-      if (email) {
+      if (authUserId || email) {
         try {
-          const { data } = await supabase
-            .from("perfiles_usuarios")
-            .select("nombres_completos, rol, correo, cargo")
-            .eq("correo", email.trim().toLowerCase())
-            .single();
-
-          const profile = data as {
-            nombres_completos?: string;
-            rol?: string;
-            correo?: string;
-            cargo?: string;
-          } | null;
+          const profile = await findPerfilUsuario(authUserId, email);
 
           if (profile) {
             setActiveUser({

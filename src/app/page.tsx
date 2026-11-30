@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { findPerfilUsuario } from "@/lib/roleScope";
 import {
   School,
   Lock,
@@ -52,29 +53,13 @@ export default function LoginPage() {
     try {
       const cleanEmail = email.trim().toLowerCase();
 
-      // 1. Consulta a la tabla real de perfiles_usuarios en Supabase
-      const { data: profileData, error: profileError } = await supabase
-        .from("perfiles_usuarios")
-        .select("rol, nombres_completos")
-        .eq("correo", cleanEmail)
-        .single();
-
-      const profile = profileData as { rol?: string; nombres_completos?: string } | null;
-
-      if (profileError || !profile) {
-        setErrorMessage(
-          "Credenciales no reconocidas en el sistema de la Escuela Pichincha. Verifique su correo institucional."
-        );
-        return;
-      }
-
-      // 2. Intentar autenticación con Supabase Auth
+      // 1. Intentar autenticación con Supabase Auth
       const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password: password,
       });
 
-      // 3. Detectar mismatch: usuario existe en perfiles_usuarios pero NO en Supabase Auth
+      // 2. Detectar mismatch: usuario existe en perfiles_usuarios pero NO en Supabase Auth
       if (authError) {
         const isUserNotFound =
           authError.message?.toLowerCase().includes("user not found") ||
@@ -83,12 +68,18 @@ export default function LoginPage() {
           authError.status === 400;
 
         if (isUserNotFound) {
-          // Usuario existe en perfiles_usuarios pero no en Auth
-          setAuthMismatch({
-            email: cleanEmail,
-            nombre: profile.nombres_completos || "",
-            rol: profile.rol || "",
-          });
+          const existingProfile = await findPerfilUsuario(null, cleanEmail);
+          if (existingProfile) {
+            setAuthMismatch({
+              email: cleanEmail,
+              nombre: existingProfile.nombres_completos || "",
+              rol: existingProfile.rol || "",
+            });
+            return;
+          }
+          setErrorMessage(
+            "Credenciales no reconocidas en el sistema de la Escuela Pichincha. Verifique su correo institucional."
+          );
           return;
         }
 
@@ -96,20 +87,34 @@ export default function LoginPage() {
         return;
       }
 
+      // 3. Buscar perfil en perfiles_usuarios: primero por id = user.id, fallback por correo (ilike)
+      const profile = await findPerfilUsuario(
+        authData?.user?.id,
+        authData?.user?.email || cleanEmail
+      );
+
+      if (!profile) {
+        setErrorMessage(
+          "Credenciales no reconocidas en el sistema de la Escuela Pichincha. Verifique su correo institucional."
+        );
+        return;
+      }
+
       // 4. Autenticación exitosa - Guardar información en sesión
+      const resolvedEmail = (profile.correo || authData?.user?.email || cleanEmail).trim().toLowerCase();
       if (typeof window !== "undefined") {
         sessionStorage.setItem("escuela_user_role", profile.rol || "");
         sessionStorage.setItem("escuela_user_name", profile.nombres_completos || "");
-        sessionStorage.setItem("escuela_user_email", cleanEmail);
+        sessionStorage.setItem("escuela_user_email", resolvedEmail);
         localStorage.setItem("escuela_user_role", profile.rol || "");
         localStorage.setItem("escuela_user_name", profile.nombres_completos || "");
-        localStorage.setItem("escuela_user_email", cleanEmail);
+        localStorage.setItem("escuela_user_email", resolvedEmail);
       }
 
-      const userRole = (profile.rol || "").toUpperCase();
+      const userRole = (profile.rol || "").trim().toUpperCase();
 
       // 5. Enrutamiento según el rol oficial devuelto por Supabase
-      if (userRole === "ADMIN" || userRole === "RECTORADO") {
+      if (userRole === "ADMIN" || userRole === "RECTORADO" || userRole === "DIRECTORA") {
         router.push("/dashboard/admin");
       } else if (userRole === "DOCENTE") {
         router.push("/dashboard/teacher");
