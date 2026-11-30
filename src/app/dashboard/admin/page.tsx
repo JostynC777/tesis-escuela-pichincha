@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { getUserCourseScope } from "@/lib/roleScope";
 import {
   PerfilUsuario,
   Curso,
@@ -93,6 +95,8 @@ interface TeacherMetric {
 }
 
 export default function AdminExecutiveDashboardPage() {
+  const router = useRouter();
+  const [authorized, setAuthorized] = useState<boolean>(false);
   const [mounted, setMounted] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [exportSuccess, setExportSuccess] = useState<boolean>(false);
@@ -159,8 +163,21 @@ export default function AdminExecutiveDashboardPage() {
 
   useEffect(() => {
     setMounted(true);
-    loadData();
-  }, []);
+    async function verifyAndLoad() {
+      const scope = await getUserCourseScope();
+      if (!scope.isAdmin) {
+        router.replace(
+          scope.rol === "estudiante" || scope.rol === "familia"
+            ? "/dashboard/student"
+            : "/dashboard/teacher"
+        );
+        return;
+      }
+      setAuthorized(true);
+      loadData();
+    }
+    verifyAndLoad();
+  }, [router]);
 
   // --------------------------------------------------------------------------
   // CÁLCULOS GLOBALES PARA KPIS
@@ -372,6 +389,15 @@ export default function AdminExecutiveDashboardPage() {
       setExportSuccess(false);
     }, 400);
   };
+
+  if (!authorized) {
+    return (
+      <div className="p-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center gap-3 text-xs font-bold text-slate-500">
+        <Loader2 className="w-5 h-5 animate-spin text-blue-700" />
+        <span>Verificando permisos de acceso...</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8 pb-14">

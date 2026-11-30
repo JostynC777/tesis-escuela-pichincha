@@ -31,6 +31,10 @@ import {
   Share2,
   Minimize2,
   Loader2,
+  KeyRound,
+  EyeOff,
+  Lock,
+  AlertCircle,
 } from "lucide-react";
 
 // ============================================================================
@@ -198,6 +202,62 @@ export default function TeacherProfilePage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("Todas");
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  // Estado para cambio de contraseña propio
+  const [newPassword, setNewPassword] = useState<string>("");
+  const [confirmPassword, setConfirmPassword] = useState<string>("");
+  const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
+  const [updatingPassword, setUpdatingPassword] = useState<boolean>(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordFeedback(null);
+
+    if (newPassword.length < 8) {
+      setPasswordFeedback({
+        type: "error",
+        message: "La nueva contraseña debe tener al menos 8 caracteres.",
+      });
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordFeedback({
+        type: "error",
+        message: "Las contraseñas no coinciden. Verifica ambos campos.",
+      });
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        setPasswordFeedback({
+          type: "error",
+          message: error.message || "No se pudo actualizar la contraseña.",
+        });
+      } else {
+        setPasswordFeedback({
+          type: "success",
+          message: "Tu contraseña se actualizó correctamente.",
+        });
+        setNewPassword("");
+        setConfirmPassword("");
+      }
+    } catch {
+      setPasswordFeedback({
+        type: "error",
+        message: "Ocurrió un error inesperado al actualizar la contraseña.",
+      });
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
 
   // Carga de la identidad real del docente activo y sus asignaciones
   useEffect(() => {
@@ -710,6 +770,118 @@ export default function TeacherProfilePage() {
 
         </div>
 
+      </div>
+
+      {/* =====================================================================
+          3. SEGURIDAD DE LA CUENTA (CAMBIO DE CONTRASEÑA PROPIO)
+      ====================================================================== */}
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700 shrink-0">
+              <KeyRound className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">Seguridad de la Cuenta</h2>
+              <p className="text-xs text-slate-500">
+                Actualiza tu contraseña de acceso institucional. Debe contener al menos 8 caracteres.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit">
+            <Lock className="w-3.5 h-3.5" />
+            Sesión protegida
+          </span>
+        </div>
+
+        <form onSubmit={handleUpdatePassword} className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="new-password"
+              className="block text-xs font-bold text-slate-700 uppercase tracking-wide"
+            >
+              Nueva contraseña
+            </label>
+            <div className="relative">
+              <input
+                id="new-password"
+                type={showNewPassword ? "text" : "password"}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Mínimo 8 caracteres"
+                minLength={8}
+                required
+                disabled={updatingPassword}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPassword((prev) => !prev)}
+                aria-label={showNewPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+              >
+                {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="confirm-password"
+              className="block text-xs font-bold text-slate-700 uppercase tracking-wide"
+            >
+              Confirmar nueva contraseña
+            </label>
+            <input
+              id="confirm-password"
+              type={showNewPassword ? "text" : "password"}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Repite la nueva contraseña"
+              minLength={8}
+              required
+              disabled={updatingPassword}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            />
+          </div>
+
+          {passwordFeedback && (
+            <div
+              className={`md:col-span-2 flex items-center gap-2.5 rounded-xl px-4 py-3 text-xs font-semibold border ${
+                passwordFeedback.type === "success"
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-red-50 text-red-800 border-red-200"
+              }`}
+            >
+              {passwordFeedback.type === "success" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              )}
+              <span>{passwordFeedback.message}</span>
+            </div>
+          )}
+
+          <div className="md:col-span-2 flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={updatingPassword}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-sm font-bold px-5 py-2.5 shadow-sm transition-all active:scale-[0.98]"
+            >
+              {updatingPassword ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Actualizando...</span>
+                </>
+              ) : (
+                <>
+                  <KeyRound className="w-4 h-4" />
+                  <span>Actualizar contraseña</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
       </div>
 
     </div>

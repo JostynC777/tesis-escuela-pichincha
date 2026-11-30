@@ -30,6 +30,7 @@ import {
   TrendingUp,
   Users,
   CalendarClock,
+  X,
 } from "lucide-react";
 
 interface DashboardSidebarProps {
@@ -196,10 +197,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div>
+        <div className="flex-1 overflow-y-auto">
           {/* Logo Brand */}
-          <div className="h-20 flex items-center px-6 border-b border-slate-100 bg-slate-50/70">
-            <Link href="/" className="flex items-center gap-3 group">
+          <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 bg-slate-50/70">
+            <Link href="/dashboard" onClick={onCloseMobile} className="flex items-center gap-3 group">
               <div className="h-10 w-10 rounded-xl bg-blue-700 text-white flex items-center justify-center shadow-sm">
                 <School className="w-6 h-6" />
               </div>
@@ -212,6 +213,14 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                 </span>
               </div>
             </Link>
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 md:hidden"
+              aria-label="Cerrar menú"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
           {/* Navigation Links */}

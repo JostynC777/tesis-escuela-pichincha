@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
+import { getUserCourseScope } from "@/lib/roleScope";
 import { Curso, Estudiante } from "@/types/database.types";
 import {
   QrCode,
@@ -86,20 +87,31 @@ export default function HybridAttendancePage() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // 1. Cargar cursos desde Supabase
+  // 1. Cargar cursos asignados desde Supabase (fail-closed por rol)
   useEffect(() => {
     async function loadCourses() {
       try {
-        const { data, error } = await supabase.from("cursos").select("*").order("orden");
-        if (data && data.length > 0) {
-          const cList = data as unknown as Curso[];
-          setCourses(cList);
-          // Por defecto seleccionar 5.º EGB si existe o el primero
-          const defaultCourse = cList.find((c) => c.nombre.includes("5")) || cList[0];
-          setSelectedCourseId(defaultCourse.id);
+        const [scope, { data }] = await Promise.all([
+          getUserCourseScope(),
+          supabase.from("cursos").select("*").order("orden"),
+        ]);
+        const allCourses = (data || []) as unknown as Curso[];
+        const visibleCourses =
+          scope.allowedCourseIds !== null
+            ? allCourses.filter((c) => scope.allowedCourseIds!.includes(c.id))
+            : allCourses;
+
+        setCourses(visibleCourses);
+        if (visibleCourses.length > 0) {
+          setSelectedCourseId(visibleCourses[0].id);
+        } else {
+          setSelectedCourseId("");
+          setStudentsState([]);
+          setLoading(false);
         }
       } catch (e) {
         console.error("Error al cargar cursos:", e);
+        setLoading(false);
       }
     }
     loadCourses();

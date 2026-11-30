@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { getUserCourseScope } from "@/lib/roleScope";
 import {
   PerfilUsuario,
   Curso,
@@ -49,6 +51,8 @@ import {
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
+  const router = useRouter();
+  const [authorized, setAuthorized] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<
     "docentes" | "estudiantes" | "dece" | "cursos" | "asignaturas" | "evaluacion"
   >("docentes");
@@ -128,8 +132,21 @@ export default function AdminSettingsPage() {
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    async function verifyAndLoad() {
+      const scope = await getUserCourseScope();
+      if (!scope.isAdmin) {
+        router.replace(
+          scope.rol === "estudiante" || scope.rol === "familia"
+            ? "/dashboard/student"
+            : "/dashboard/teacher"
+        );
+        return;
+      }
+      setAuthorized(true);
+      fetchData();
+    }
+    verifyAndLoad();
+  }, [router]);
 
   const handleSaveDriveUrl = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -401,6 +418,81 @@ export default function AdminSettingsPage() {
       );
     });
   }, [teachers, teacherSearch]);
+
+  // Agrupación de docentes únicos y sus cursos por asignatura_id
+  const teachersBySubject = useMemo(() => {
+    const grouped = new Map<
+      string,
+      Map<string, { id: string; nombre: string; cursos: Set<string> }>
+    >();
+
+    for (const a of assignments) {
+      if (!a.asignatura_id) continue;
+      const teacherName =
+        a.docente?.nombres_completos ||
+        teachers.find((t) => t.id === a.docente_id)?.nombres_completos ||
+        "";
+      if (!teacherName) continue;
+
+      const teacherKey = a.docente_id || teacherName.toLowerCase();
+      const courseName =
+        a.curso?.nombre ||
+        courses.find((c) => c.id === a.curso_id)?.nombre ||
+        "";
+
+      if (!grouped.has(a.asignatura_id)) {
+        grouped.set(a.asignatura_id, new Map());
+      }
+      const subjectMap = grouped.get(a.asignatura_id)!;
+      if (!subjectMap.has(teacherKey)) {
+        subjectMap.set(teacherKey, {
+          id: teacherKey,
+          nombre: teacherName,
+          cursos: new Set<string>(),
+        });
+      }
+      if (courseName) {
+        subjectMap.get(teacherKey)!.cursos.add(courseName);
+      }
+    }
+
+    const result: Record<string, { id: string; nombre: string; cursos: string[] }[]> = {};
+    grouped.forEach((teacherMap, subjectId) => {
+      result[subjectId] = Array.from(teacherMap.values())
+        .map((entry) => ({
+          id: entry.id,
+          nombre: entry.nombre,
+          cursos: Array.from(entry.cursos),
+        }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+    });
+
+    return result;
+  }, [assignments, teachers, courses]);
+
+  // Filtrado en tiempo real de materias por nombre, área o docente asignado
+  const filteredSubjects = useMemo(() => {
+    const q = subjectSearch.trim().toLowerCase();
+    if (!q) return subjects;
+    return subjects.filter((s) => {
+      const matchesName = s.nombre.toLowerCase().includes(q);
+      const matchesArea = (s.area || "").toLowerCase().includes(q);
+      const assigned = teachersBySubject[s.id] || [];
+      const matchesTeacher = assigned.some((t) =>
+        t.nombre.toLowerCase().includes(q)
+      );
+      return matchesName || matchesArea || matchesTeacher;
+    });
+  }, [subjects, subjectSearch, teachersBySubject]);
+
+  if (!authorized) {
+    return (
+      <div className="p-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center gap-3 text-xs font-bold text-slate-500">
+        <Loader2 className="w-5 h-5 animate-spin text-blue-700" />
+        <span>Verificando permisos institucionales...</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-12">
@@ -1039,60 +1131,123 @@ export default function AdminSettingsPage() {
       {/* ========================================================================= */}
       {activeTab === "asignaturas" && (
         <div className="space-y-4">
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-xs font-bold text-slate-700">
-              Malla Curricular: {subjects.length} Asignaturas Registradas
+              Malla Curricular: {filteredSubjects.length} de {subjects.length} Asignaturas
             </span>
-            <button
-              onClick={() => {
-                setEditingSubject(null);
-                setShowSubjectModal(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Nueva Materia / Asignatura</span>
-            </button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 sm:max-w-lg sm:justify-end">
+              <div className="relative flex-1 sm:max-w-xs">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={subjectSearch}
+                  onChange={(e) => setSubjectSearch(e.target.value)}
+                  placeholder="Buscar materia, área o docente..."
+                  className="w-full pl-8 pr-3 py-2 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-800"
+                />
+              </div>
+              <button
+                onClick={() => {
+                  setEditingSubject(null);
+                  setShowSubjectModal(true);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Nueva Materia / Asignatura</span>
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {subjects.map((s) => (
-              <div
-                key={s.id}
-                className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between"
-              >
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900">{s.nombre}</h4>
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mt-0.5">
-                    Área: {s.area}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => {
-                      setEditingSubject(s);
-                      setShowSubjectModal(true);
-                    }}
-                    className="p-1.5 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+          {filteredSubjects.length === 0 ? (
+            <div className="bg-white p-10 rounded-xl border border-dashed border-slate-300 text-center">
+              <BookOpen className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs font-bold text-slate-700">
+                No se encontraron asignaturas que coincidan con &quot;{subjectSearch}&quot;.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {filteredSubjects.map((s) => {
+                const assignedTeachers = teachersBySubject[s.id] || [];
+                return (
+                  <div
+                    key={s.id}
+                    className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between gap-3"
                   >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() =>
-                      setDeleteConfirm({
-                        type: "asignatura",
-                        id: s.id,
-                        name: s.nombre,
-                      })
-                    }
-                    className="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-bold text-slate-900 truncate" title={s.nombre}>
+                          {s.nombre}
+                        </h4>
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mt-0.5">
+                          Área: {s.area}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            setEditingSubject(s);
+                            setShowSubjectModal(true);
+                          }}
+                          title="Editar asignatura"
+                          className="p-1.5 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() =>
+                            setDeleteConfirm({
+                              type: "asignatura",
+                              id: s.id,
+                              name: s.nombre,
+                            })
+                          }
+                          title="Eliminar asignatura"
+                          className="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-slate-100">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+                        Docentes asignados
+                      </span>
+                      {assignedTeachers.length === 0 ? (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/70 text-[11px] font-semibold">
+                          Sin docente asignado
+                        </span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {assignedTeachers.map((t) => {
+                            const fullCourses = t.cursos.join(", ");
+                            const coursesSummary =
+                              t.cursos.length === 0
+                                ? ""
+                                : t.cursos.length <= 3
+                                ? ` (${fullCourses})`
+                                : ` (${t.cursos.slice(0, 2).join(", ")} +${t.cursos.length - 2})`;
+                            return (
+                              <span
+                                key={t.id}
+                                title={fullCourses ? `${t.nombre} — ${fullCourses}` : t.nombre}
+                                className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200/70 text-[11px] font-semibold leading-tight"
+                              >
+                                {t.nombre}
+                                {coursesSummary}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

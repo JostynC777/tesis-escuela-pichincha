@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario } from "@/lib/roleScope";
+import { useToast } from "@/components/dashboard/ToastContext";
 import {
   Menu,
   Bell,
@@ -50,6 +51,7 @@ interface DashboardHeaderProps {
 export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { showToast } = useToast();
 
   const [currentTime, setCurrentTime] = useState<string>("");
   const [currentDate, setCurrentDate] = useState<string>("");
@@ -97,6 +99,7 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
       localStorage.setItem("theme", nextDark ? "dark" : "light");
       document.documentElement.classList.toggle("dark", nextDark);
     }
+    showToast(nextDark ? "Modo oscuro activado" : "Modo claro activado", "info");
   };
 
   // Cerrar menús al hacer clic fuera
@@ -254,9 +257,14 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
         setSendMsg("");
         setSendDestId("");
         setShowSendForm(false);
+        showToast("Aviso publicado correctamente", "success");
         if (activeUser.id) await fetchNotifications(activeUser.id);
+      } else {
+        showToast("No se pudo publicar el aviso", "error");
       }
-    } catch {}
+    } catch {
+      showToast("Error al enviar notificación", "error");
+    }
     finally {
       setIsSendingNotif(false);
     }
@@ -275,6 +283,7 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
       localStorage.removeItem("escuela_user_email");
     }
     setShowUserMenu(false);
+    showToast("Sesión cerrada correctamente", "info");
     router.push("/");
   };
 

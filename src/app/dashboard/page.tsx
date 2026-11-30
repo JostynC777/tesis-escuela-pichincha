@@ -14,6 +14,8 @@ import {
   BookOpen,
   Settings,
   UserCheck,
+  CalendarClock,
+  Sparkles,
 } from "lucide-react";
 
 interface DashboardMetrics {
@@ -202,11 +204,53 @@ export default function DashboardHubPage() {
 
   const isDocente = userRole === "docente";
 
+  const quickActions = isDocente
+    ? [
+        {
+          label: "Tomar Asistencia",
+          href: "/dashboard/teacher/attendance",
+          icon: QrCode,
+          color: "bg-blue-700 hover:bg-blue-800 text-white",
+        },
+        {
+          label: "Registrar Notas",
+          href: "/dashboard/teacher/grades",
+          icon: ClipboardList,
+          color: "bg-emerald-700 hover:bg-emerald-800 text-white",
+        },
+        {
+          label: "Subir Planificación",
+          href: "/dashboard/teacher/planificaciones",
+          icon: BookOpen,
+          color: "bg-white hover:bg-slate-100 text-slate-800 border border-slate-200",
+        },
+      ]
+    : [
+        {
+          label: "Gestión Institucional",
+          href: "/dashboard/admin/settings",
+          icon: Settings,
+          color: "bg-blue-700 hover:bg-blue-800 text-white",
+        },
+        {
+          label: "Horarios de Clases",
+          href: "/dashboard/horarios",
+          icon: CalendarClock,
+          color: "bg-emerald-700 hover:bg-emerald-800 text-white",
+        },
+        {
+          label: "Planificaciones",
+          href: "/dashboard/teacher/planificaciones",
+          icon: BookOpen,
+          color: "bg-white hover:bg-slate-100 text-slate-800 border border-slate-200",
+        },
+      ];
+
   const teacherModules = [
     {
       title: "Módulo de Calificaciones 70/10/20",
       href: "/dashboard/teacher/grades",
-      desc: "Ingreso de notas sobre 10 puntos (Formativa 70%, Proyecto 10%, Sumativa 20%) con cálculo automático instantáneo y guardado en Supabase.",
+      desc: "Ingreso de notas sobre 10 puntos (Formativa 70%, Proyecto 10%, Sumativa 20%) con cálculo automático instantáneo.",
       icon: ClipboardList,
       badge: "Ponderación MINEDUC",
       btnText: "Ingresar Calificaciones 70/10/20",
@@ -224,9 +268,9 @@ export default function DashboardHubPage() {
       badge: "QR & Manual",
       btnText: "Abrir Asistencia Híbrida",
       features: [
-        "Generador de QR dinámico y escáner por carnet PICH-<cédula>",
+        "Generador de QR dinámico y escáner por carnet estudiantil",
         "Respaldo manual sincronizado en tiempo real",
-        "Registro de presentes, atrasos y ausentes en Supabase",
+        "Registro diario de presentes, atrasos y ausentes",
       ],
     },
     {
@@ -293,7 +337,7 @@ export default function DashboardHubPage() {
   return (
     <div className="space-y-8 animate-fadeIn">
       {/* Welcome Banner */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm relative overflow-hidden">
+      <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
         <div className="max-w-3xl space-y-3 relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold border border-blue-200">
             <School className="w-4 h-4 text-blue-700" />
@@ -307,6 +351,29 @@ export default function DashboardHubPage() {
             Seleccione el módulo que desea gestionar para ingresar calificaciones trimestrales,
             generar el código QR de asistencia o revisar los indicadores institucionales en tiempo real:
           </p>
+        </div>
+      </div>
+
+      {/* Barra de Accesos Rápidos adaptada al rol */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+          <Sparkles className="w-4 h-4 text-blue-700" />
+          <span>Accesos Rápidos:</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {quickActions.map((act) => {
+            const ActIcon = act.icon;
+            return (
+              <Link
+                key={act.href}
+                href={act.href}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all active:scale-[0.98] ${act.color}`}
+              >
+                <ActIcon className="w-4 h-4" />
+                <span>{act.label}</span>
+              </Link>
+            );
+          })}
         </div>
       </div>
 

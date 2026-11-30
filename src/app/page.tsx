@@ -18,7 +18,56 @@ import {
   Award,
   Loader2,
   ExternalLink,
+  Users,
+  ChevronDown,
 } from "lucide-react";
+
+const SHOW_QUICK_ACCESS = true;
+
+const QUICK_ACCESS_ACCOUNTS = [
+  {
+    rol: "Admin",
+    nombre: "Jostyn Cumbajin",
+    email: "admin@pichincha.edu.ec",
+    password: "Pichincha2026*",
+  },
+  {
+    rol: "Directora",
+    nombre: "Leticia Maribel Herrera Herrera",
+    email: "leticia.herrera@docentes.educacion.edu.ec",
+    password: "Pichincha2026*",
+  },
+  {
+    rol: "Docente (Inicial 1)",
+    nombre: "Maria Laura Simbana Valdez",
+    email: "laura.simbana@docentes.educacion.edu.ec",
+    password: "Pichincha2026*",
+  },
+  {
+    rol: "Docente (5.º EGB)",
+    nombre: "Virna Elizabeth Montalvo Mendoza",
+    email: "virna.montalvo@docentes.educacion.edu.ec",
+    password: "Pichincha2026*",
+  },
+  {
+    rol: "Docente (6.º EGB)",
+    nombre: "Ivone Jaqueline Pilco Fernandez",
+    email: "ivone.pilco@uepichincha.edu.ec",
+    password: "Pichincha2026*",
+  },
+  {
+    rol: "Docente (8.º EGB / 3.º BT)",
+    nombre: "Roberto Agustin Briceno Mena",
+    email: "agustin.briceno@docentes.educacion.edu.ec",
+    password: "Pichincha2026*",
+  },
+  {
+    rol: "Docente (Educación Física)",
+    nombre: "Danilo Vladimir Escobar Gavilanes",
+    email: "danilo.escobar@docentes.educacion.edu.ec",
+    password: "Pichincha2026*",
+  },
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -35,6 +84,14 @@ export default function LoginPage() {
     rol: string;
   } | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
+  const [showQuickAccess, setShowQuickAccess] = useState(false);
+
+  const handleSelectQuickAccount = (accountEmail: string, accountPassword: string) => {
+    setEmail(accountEmail);
+    setPassword(accountPassword);
+    setErrorMessage(null);
+    setAuthMismatch(null);
+  };
 
   // Manejador de Autenticación Real con Supabase
   const handleSubmit = async (e: React.FormEvent) => {
@@ -312,7 +369,7 @@ export default function LoginPage() {
           <span>© 2026 Escuela Pichincha • Parroquia Lloa</span>
           <div className="flex items-center gap-1.5 text-blue-300 font-semibold">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Supabase Auth & Cifrado SSL</span>
+            <span>Acceso Institucional & Cifrado SSL</span>
           </div>
         </div>
 
@@ -441,12 +498,12 @@ export default function LoginPage() {
                   : "bg-blue-700 hover:bg-blue-800 active:scale-[0.99] shadow-blue-700/20"
               }`}
             >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Validando con Supabase Auth...</span>
-                </>
-              ) : (
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Validando credenciales...</span>
+                  </>
+                ) : (
                 <>
                   <span>Ingresar al Sistema</span>
                   <ArrowRight className="w-4 h-4" />
@@ -519,6 +576,71 @@ export default function LoginPage() {
               </div>
             )}
           </form>
+
+          {/* Panel temporal desplegable: Acceso Rápido (Modo Pruebas) */}
+          {SHOW_QUICK_ACCESS && (
+            <div className="mt-5 pt-4 border-t border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setShowQuickAccess((prev) => !prev)}
+                className="w-full flex items-center justify-between px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Users className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Cuentas de prueba — Acceso Rápido (Modo Pruebas)</span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                    showQuickAccess ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {showQuickAccess && (
+                <div className="mt-2.5 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm space-y-1.5">
+                  <div className="flex items-center justify-between px-2 py-1 text-[11px] text-slate-500">
+                    <span>Haz clic en una cuenta para rellenar el formulario</span>
+                    <span className="font-mono font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
+                      Pichincha2026*
+                    </span>
+                  </div>
+
+                  <div className="max-h-60 overflow-y-auto space-y-1 pr-0.5">
+                    {QUICK_ACCESS_ACCOUNTS.map((acc) => {
+                      const isSelected = email.trim().toLowerCase() === acc.email.toLowerCase();
+                      return (
+                        <button
+                          key={acc.email}
+                          type="button"
+                          onClick={() => handleSelectQuickAccount(acc.email, acc.password)}
+                          className={`w-full text-left px-3 py-2 rounded-xl border transition-all active:scale-[0.99] ${
+                            isSelected
+                              ? "border-blue-600 bg-blue-50/70"
+                              : "border-slate-100 hover:border-slate-300 hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-800 truncate">
+                              {acc.rol} — {acc.nombre}
+                            </span>
+                            {isSelected && (
+                              <span className="text-[10px] font-bold text-blue-700 shrink-0">
+                                Listo
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-500 font-mono">
+                            <span className="truncate">{acc.email}</span>
+                            <span className="shrink-0 text-slate-400">{acc.password}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Pie de Página Derecho */}

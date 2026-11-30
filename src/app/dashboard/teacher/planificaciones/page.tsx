@@ -41,10 +41,26 @@ import {
   Layers,
   FolderOpen,
   Link2,
+  LayoutGrid,
+  List,
+  RefreshCw,
 } from "lucide-react";
 
 const INSTITUTIONAL_DRIVE_URL =
   "https://drive.google.com/drive/folders/1HkaucPe1FhnyhaZbLqoZJF7Qp-s5yYq8";
+
+function extractDriveFolderId(url: string | null | undefined): string | null {
+  const raw = (url || "").trim();
+  if (!raw) return null;
+
+  const folderMatch = raw.match(/\/folders\/([a-zA-Z0-9_-]+)/i);
+  if (folderMatch?.[1]) return folderMatch[1];
+
+  const idParamMatch = raw.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
+  if (idParamMatch?.[1]) return idParamMatch[1];
+
+  return null;
+}
 
 function parsePlanResource(url: string | null | undefined): {
   type: "pdf" | "drive_file" | "drive_folder" | "none";
@@ -141,6 +157,12 @@ export default function PlanificacionesSemanalesPage() {
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
+
+  // Pestañas y Visor Google Drive embebido
+  const [activeTab, setActiveTab] = useState<"drive" | "platform">("drive");
+  const [driveViewMode, setDriveViewMode] = useState<"list" | "grid">("list");
+  const [driveReloadKey, setDriveReloadKey] = useState<number>(0);
+  const [selectedDirectiveTeacherId, setSelectedDirectiveTeacherId] = useState<string>("ROOT");
 
   // Toast
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
@@ -526,6 +548,56 @@ export default function PlanificacionesSemanalesPage() {
   // Generar array de 40 semanas
   const weekNumbers = Array.from({ length: 40 }, (_, i) => i + 1);
 
+  const normalizedRole = currentUserRole.trim().toLowerCase();
+  const isDirectiveRole =
+    roleLoaded &&
+    (normalizedRole === "directora" ||
+      normalizedRole === "admin" ||
+      normalizedRole === "rectorado");
+
+  const activeDriveContext = useMemo(() => {
+    if (!roleLoaded) {
+      return {
+        folderId: null as string | null,
+        folderUrl: null as string | null,
+        label: "Cargando carpeta...",
+        emptyMessage: "Cargando información de tu carpeta de Google Drive...",
+      };
+    }
+
+    if (isDirectiveRole) {
+      if (selectedDirectiveTeacherId === "ROOT") {
+        return {
+          folderId: extractDriveFolderId(INSTITUTIONAL_DRIVE_URL),
+          folderUrl: INSTITUTIONAL_DRIVE_URL,
+          label: "Carpeta Raíz Institucional (PLANIFICACIONES)",
+          emptyMessage: "No se pudo resolver la carpeta raíz institucional de Google Drive.",
+        };
+      }
+      const chosenTeacher = teachers.find((t) => t.id === selectedDirectiveTeacherId);
+      const teacherUrl = chosenTeacher?.carpeta_drive_url?.trim() || null;
+      return {
+        folderId: extractDriveFolderId(teacherUrl),
+        folderUrl: teacherUrl,
+        label: chosenTeacher
+          ? `Carpeta de ${chosenTeacher.nombres_completos}`
+          : "Carpeta del docente",
+        emptyMessage: chosenTeacher
+          ? `La carpeta de Drive de ${chosenTeacher.nombres_completos} aún no ha sido vinculada.`
+          : "No se encontró el docente seleccionado.",
+      };
+    }
+
+    // Fail-closed para docente: únicamente su propia carpeta_drive_url
+    const ownId = extractDriveFolderId(carpetaDriveUrl);
+    return {
+      folderId: ownId,
+      folderUrl: ownId ? carpetaDriveUrl : null,
+      label: "Mi Carpeta de Google Drive",
+      emptyMessage: "Tu carpeta de Drive aún no ha sido vinculada por Dirección.",
+    };
+  }, [roleLoaded, isDirectiveRole, selectedDirectiveTeacherId, teachers, carpetaDriveUrl]);
+
   return (
     <div className="space-y-6">
       {/* Notificación Toast */}
@@ -557,7 +629,7 @@ export default function PlanificacionesSemanalesPage() {
             Planificaciones Curriculares por Semana
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Carga y actualización de microplanificaciones PDF con control de versiones en Supabase Storage y consumo en Android (PlanificacionesScreen.kt).
+            Carga y actualización semanal de microplanificaciones curriculares en formato PDF o Google Drive.
           </p>
         </div>
 
@@ -622,7 +694,162 @@ export default function PlanificacionesSemanalesPage() {
         </div>
       </div>
 
-      {/* Barra de Filtros */}
+      {/* Selector de Pestañas */}
+      <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveTab("drive")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all active:scale-[0.98] ${
+            activeTab === "drive"
+              ? "bg-blue-700 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <FolderOpen className="w-4 h-4" />
+          <span>
+            {isDirectiveRole
+              ? "Repositorio Drive Institucional"
+              : "Mis Planificaciones (Google Drive)"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("platform")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all active:scale-[0.98] ${
+            activeTab === "platform"
+              ? "bg-blue-700 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>Entregas PDF en Plataforma</span>
+        </button>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* PESTAÑA 1: VISOR INTEGRADO DE GOOGLE DRIVE                            */}
+      {/* ===================================================================== */}
+      {activeTab === "drive" && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <FolderOpen className="w-4 h-4 text-amber-600" />
+                  <span>{activeDriveContext.label}</span>
+                </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Visualización en tiempo real de tus archivos y subcarpetas en Google Drive.
+                </p>
+              </div>
+
+              {isDirectiveRole && teachers.length > 0 && (
+                <select
+                  value={selectedDirectiveTeacherId}
+                  onChange={(e) => setSelectedDirectiveTeacherId(e.target.value)}
+                  aria-label="Seleccionar carpeta de docente"
+                  className="text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                >
+                  <option value="ROOT">Raíz Institucional (PLANIFICACIONES)</option>
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.nombres_completos}
+                      {!t.carpeta_drive_url ? " (Sin carpeta)" : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
+                <button
+                  type="button"
+                  onClick={() => setDriveViewMode("list")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    driveViewMode === "list"
+                      ? "bg-white text-blue-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span>Lista</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDriveViewMode("grid")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    driveViewMode === "grid"
+                      ? "bg-white text-blue-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Cuadrícula</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setDriveReloadKey((prev) => prev + 1)}
+                disabled={!activeDriveContext.folderId}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-bold text-slate-700 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Recargar vista</span>
+              </button>
+
+              {activeDriveContext.folderUrl && (
+                <a
+                  href={activeDriveContext.folderUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Abrir / Subir en Google Drive</span>
+                </a>
+              )}
+            </div>
+          </div>
+
+          {!roleLoaded ? (
+            <div className="min-h-[360px] flex flex-col items-center justify-center gap-3 text-slate-500">
+              <Loader2 className="w-6 h-6 animate-spin text-blue-700" />
+              <span className="text-xs font-semibold">Cargando carpeta de Google Drive...</span>
+            </div>
+          ) : activeDriveContext.folderId ? (
+            <iframe
+              key={`${activeDriveContext.folderId}-${driveViewMode}-${driveReloadKey}`}
+              src={`https://drive.google.com/embeddedfolderview?id=${activeDriveContext.folderId}#${driveViewMode}`}
+              title={activeDriveContext.label}
+              className="w-full min-h-[560px] rounded-xl border border-slate-200 bg-white"
+            />
+          ) : (
+            <div className="min-h-[340px] rounded-2xl border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-center p-8">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mb-3">
+                <FolderOpen className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-bold text-slate-800">
+                {activeDriveContext.emptyMessage}
+              </p>
+              <p className="text-xs text-slate-500 mt-1 max-w-md">
+                {isDirectiveRole
+                  ? "Puedes vincular la carpeta de Drive de este docente desde Gestión Institucional."
+                  : "Solicita a Dirección que registre el enlace de tu carpeta institucional de Google Drive en tu perfil."}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* PESTAÑA 2: ENTREGAS PDF EN PLATAFORMA                                 */}
+      {/* ===================================================================== */}
+      {activeTab === "platform" && (
+        <>
+          {/* Barra de Filtros */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
         {/* Filtro por Semana */}
         <div>
@@ -869,7 +1096,7 @@ export default function PlanificacionesSemanalesPage() {
                   <button
                     onClick={() => copyPublicUrl(activePlanForView.archivo_url || "")}
                     className="p-2 rounded-xl text-slate-600 hover:text-blue-700 hover:bg-slate-200 transition-colors"
-                    title="Copiar URL pública consumida por App Android"
+                    title="Copiar enlace del documento"
                   >
                     {copiedUrl ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                   </button>
@@ -1001,7 +1228,7 @@ export default function PlanificacionesSemanalesPage() {
                 </div>
 
                 <div className="text-[10px] text-slate-400">
-                  URL compatible con pantalla Android: <code className="font-mono text-blue-700">PlanificacionesScreen.kt</code>
+                  Sincronizado con el repositorio institucional y aplicación móvil docente
                 </div>
               </div>
             </>
@@ -1016,6 +1243,8 @@ export default function PlanificacionesSemanalesPage() {
           )}
         </div>
       </div>
+        </>
+      )}
 
       {/* ========================================================================= */}
       {/* MODAL: SUBIR NUEVA PLANIFICACION PDF                                      */}
