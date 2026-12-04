@@ -15,7 +15,7 @@ import {
   ShieldCheck,
   AlertCircle,
   QrCode,
-  Award,
+  BookOpen,
   Loader2,
   ExternalLink,
   Users,
@@ -47,6 +47,7 @@ export default function LoginPage() {
   } | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
   const [showQuickAccess, setShowQuickAccess] = useState(false);
+  const [schoolImageFailed, setSchoolImageFailed] = useState(false);
 
   const handleSelectQuickAccount = (accountEmail: string, accountPassword: string) => {
     setEmail(accountEmail);
@@ -280,15 +281,15 @@ export default function LoginPage() {
           <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-indigo-400 rounded-full blur-3xl" />
         </div>
 
-        {/* Encabezado Superior: Placeholder Logo MINEDEC */}
+        {/* Encabezado Superior: MINEDEC */}
         <div className="relative z-10">
-          <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 mb-8">
+          <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 mb-6">
             <div className="w-8 h-8 rounded-xl bg-blue-700 flex items-center justify-center font-black text-white text-xs shadow-inner">
               EC
             </div>
             <div className="flex flex-col text-left">
               <span className="text-[11px] font-extrabold tracking-wider uppercase text-blue-200">
-                Ministerio de Educación, Deporte y Cultura
+                MINEDEC — Ministerio de Educación, Deporte y Cultura
               </span>
               <span className="text-[10px] text-slate-300 font-medium">
                 Gobierno de la República del Ecuador • Distrito 17D01
@@ -296,77 +297,122 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div className="space-y-4 max-w-xl">
+          <div className="space-y-3 max-w-xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-800/80 text-blue-200 text-xs font-bold border border-blue-700/60">
               <School className="w-3.5 h-3.5" />
-              <span>Código AMIE: 17H01429 • Parroquia Rural Lloa</span>
+              <span>AMIE: 17H01429 • Parroquia Rural Lloa</span>
             </div>
 
             <h1 className="text-3xl xl:text-4xl 2xl:text-5xl font-black tracking-tight leading-tight text-white">
-              Escuela de Educación Básica "Pichincha"
+              Escuela de Educación Básica &quot;Pichincha&quot;
             </h1>
 
-            <p className="text-lg xl:text-xl font-bold text-blue-200 leading-snug">
-              Plataforma Integral de Gestión Académica y Asistencia QR
-            </p>
-
-            <p className="text-sm text-slate-300 leading-relaxed max-w-lg pt-1">
-              Sistema digital institucional para el control y seguimiento pedagógico, toma de asistencia automatizada en aula y cálculo de notas bajo la normativa oficial del MINEDEC.
+            <p className="text-base xl:text-lg font-bold text-blue-200 leading-snug">
+              Sistema de Gestión Académica
             </p>
           </div>
         </div>
 
-        {/* Bloque Central de Características Institucionales */}
-        <div className="relative z-10 grid grid-cols-1 gap-4 max-w-lg my-8">
-          <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-colors">
-            <div className="p-2.5 rounded-xl bg-blue-600/80 text-white shrink-0 mt-0.5">
-              <QrCode className="w-5 h-5" />
+        {/* Bloque Central Visual y Ligero */}
+        <div className="relative z-10 max-w-lg my-6">
+          <div className="rounded-2xl border border-white/15 bg-white/5 backdrop-blur-md p-4 space-y-4 shadow-xl">
+            <div className="relative rounded-xl overflow-hidden bg-gradient-to-b from-blue-900/60 to-slate-900/80 border border-white/10">
+              {!schoolImageFailed ? (
+                <div className="relative h-52 w-full">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/images/escuela-pichincha.jpg"
+                    alt="Escuela de Educación Básica Pichincha"
+                    onError={() => setSchoolImageFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-900/20 to-transparent" />
+                </div>
+              ) : (
+                <svg
+                  viewBox="0 0 560 220"
+                  className="w-full h-52 block"
+                  role="img"
+                  aria-label="Ilustración institucional Escuela Pichincha y montañas de Lloa"
+                >
+                  <defs>
+                    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#1e3a8a" stopOpacity="0.85" />
+                      <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
+                    </linearGradient>
+                    <linearGradient id="mountBack" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.4" />
+                      <stop offset="100%" stopColor="#1e293b" stopOpacity="0.85" />
+                    </linearGradient>
+                    <linearGradient id="mountFront" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#2563eb" stopOpacity="0.55" />
+                      <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
+                    </linearGradient>
+                  </defs>
+                  <rect width="560" height="220" fill="url(#skyGrad)" />
+                  <circle cx="465" cy="48" r="24" fill="#93c5fd" fillOpacity="0.2" />
+                  <circle cx="465" cy="48" r="14" fill="#dbeafe" fillOpacity="0.35" />
+                  {/* Montañas de Lloa / Pichincha */}
+                  <path
+                    d="M0 165 L95 92 L185 140 L285 68 L395 135 L480 86 L560 148 L560 220 L0 220 Z"
+                    fill="url(#mountBack)"
+                  />
+                  <path
+                    d="M0 182 L130 120 L235 162 L355 104 L465 155 L560 125 L560 220 L0 220 Z"
+                    fill="url(#mountFront)"
+                  />
+                  {/* Fachada escolar moderna */}
+                  <rect x="145" y="122" width="270" height="72" rx="6" fill="#f8fafc" fillOpacity="0.95" />
+                  <polygon points="135,124 280,82 425,124" fill="#1d4ed8" />
+                  <rect x="248" y="96" width="64" height="26" rx="4" fill="#1e40af" />
+                  <circle cx="280" cy="109" r="7" fill="#93c5fd" />
+                  {/* Puerta central */}
+                  <rect x="262" y="150" width="36" height="44" rx="4" fill="#1e3a8a" />
+                  <rect x="267" y="156" width="12" height="38" rx="2" fill="#3b82f6" fillOpacity="0.45" />
+                  <rect x="281" y="156" width="12" height="38" rx="2" fill="#3b82f6" fillOpacity="0.45" />
+                  {/* Ventanas laterales */}
+                  <rect x="165" y="142" width="26" height="24" rx="3" fill="#93c5fd" fillOpacity="0.7" />
+                  <rect x="203" y="142" width="26" height="24" rx="3" fill="#93c5fd" fillOpacity="0.7" />
+                  <rect x="331" y="142" width="26" height="24" rx="3" fill="#93c5fd" fillOpacity="0.7" />
+                  <rect x="369" y="142" width="26" height="24" rx="3" fill="#93c5fd" fillOpacity="0.7" />
+                  {/* Elementos digitales sutiles */}
+                  <rect x="28" y="28" width="96" height="28" rx="8" fill="#ffffff" fillOpacity="0.09" stroke="#93c5fd" strokeOpacity="0.3" />
+                  <circle cx="43" cy="42" r="4" fill="#34d399" />
+                  <rect x="54" y="38" width="54" height="3.5" rx="2" fill="#e2e8f0" fillOpacity="0.7" />
+                  <rect x="54" y="45" width="36" height="3" rx="1.5" fill="#93c5fd" fillOpacity="0.55" />
+                  <rect x="424" y="148" width="108" height="28" rx="8" fill="#ffffff" fillOpacity="0.09" stroke="#93c5fd" strokeOpacity="0.3" />
+                  <rect x="436" y="157" width="14" height="10" rx="2" fill="#60a5fa" fillOpacity="0.8" />
+                  <rect x="456" y="158" width="60" height="3.5" rx="2" fill="#e2e8f0" fillOpacity="0.7" />
+                  <rect x="456" y="165" width="42" height="3" rx="1.5" fill="#93c5fd" fillOpacity="0.55" />
+                  {/* Base */}
+                  <rect x="0" y="194" width="560" height="26" fill="#0f172a" fillOpacity="0.65" />
+                </svg>
+              )}
             </div>
-            <div>
-              <h3 className="text-xs font-black text-white uppercase tracking-wider">
-                Asistencia Híbrida QR en Aula
-              </h3>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Generador dinámico de códigos de 60 segundos y respaldo manual para docentes tutores.
-              </p>
-            </div>
-          </div>
 
-          <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-colors">
-            <div className="p-2.5 rounded-xl bg-indigo-600/80 text-white shrink-0 mt-0.5">
-              <Award className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-xs font-black text-white uppercase tracking-wider">
-                Ponderación Ministerial 70 / 10 / 20
-              </h3>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Evaluación Formativa (70%), Proyecto Integrador (10%) y Evaluación Sumativa (20%).
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3.5 p-4 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-colors">
-            <div className="p-2.5 rounded-xl bg-emerald-600/80 text-white shrink-0 mt-0.5">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-xs font-black text-white uppercase tracking-wider">
-                Alerta Temprana DECE
-              </h3>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Monitoreo directo desde Rectorado para prevenir la reprobación y deserción escolar.
-              </p>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 border border-white/10 text-xs font-bold text-blue-100">
+                <QrCode className="w-3.5 h-3.5 text-blue-300 shrink-0" />
+                <span className="truncate">Asistencia QR</span>
+              </div>
+              <div className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 border border-white/10 text-xs font-bold text-blue-100">
+                <BookOpen className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <span className="truncate">Libreta Digital</span>
+              </div>
+              <div className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 border border-white/10 text-xs font-bold text-blue-100">
+                <Users className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                <span className="truncate">Portal Familias</span>
+              </div>
             </div>
           </div>
         </div>
 
         {/* Pie de Página Izquierdo */}
         <div className="relative z-10 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
-          <span>© 2026 Escuela Pichincha • Parroquia Lloa</span>
+          <span>Año Lectivo 2026 – 2027 • Quito, Ecuador</span>
           <div className="flex items-center gap-1.5 text-blue-300 font-semibold">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Acceso Institucional & Cifrado SSL</span>
+            <span>Acceso Seguro</span>
           </div>
         </div>
 
