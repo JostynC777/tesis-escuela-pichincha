@@ -420,7 +420,7 @@ export default function AdminExecutiveDashboardPage() {
             </h1>
 
             <p className="text-sm text-slate-500 mt-1 max-w-3xl leading-relaxed">
-              Consolidado estratégico de indicadores académicos (MINEDUC 70/10/20), adopción de asistencia digital híbrida sincronizada con la app móvil y supervisión de planificaciones curriculares.
+              Consolidado estratégico de indicadores académicos (MINEDEC 70/10/20), adopción de asistencia digital híbrida sincronizada con la app móvil y supervisión de planificaciones curriculares.
             </p>
           </div>
 
@@ -546,7 +546,7 @@ export default function AdminExecutiveDashboardPage() {
             <span className="text-[11px] font-semibold text-slate-400">/ 10</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
-            <span>Escala MinEduc</span>
+            <span>Escala MINEDEC</span>
             <span className="font-bold text-indigo-700">AAR Alcanza</span>
           </p>
         </div>
@@ -1432,7 +1432,7 @@ export default function AdminExecutiveDashboardPage() {
       </div>
 
       {/* =====================================================================
-          GRÁFICO 3: SEMÁFORO DE ESTADO ACADÉMICO MINEDUC
+          GRÁFICO 3: SEMÁFORO DE ESTADO ACADÉMICO MINEDEC
       ===================================================================== */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-100">

@@ -36,6 +36,15 @@ interface FamilyDECEAlert {
   created_at: string;
 }
 
+interface StudentNotification {
+  id: string;
+  remitente_nombre: string;
+  titulo: string;
+  mensaje: string;
+  estudiante_id: string | null;
+  created_at: string;
+}
+
 function getInitials(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "ES";
@@ -57,6 +66,7 @@ export default function StudentFamilyDashboardPage() {
   const [attendancePct, setAttendancePct] = useState<number>(100);
   const [attendanceTotal, setAttendanceTotal] = useState<number>(0);
   const [deceAlerts, setDeceAlerts] = useState<FamilyDECEAlert[]>([]);
+  const [teacherNotices, setTeacherNotices] = useState<StudentNotification[]>([]);
 
   useEffect(() => {
     async function loadRoleAndStudents() {
@@ -71,21 +81,27 @@ export default function StudentFamilyDashboardPage() {
           .order("orden");
         const allCourses = (coursesData || []) as unknown as Curso[];
 
-        // Caso 1: Estudiante o Familia -> solo su propio registro
+        // Caso 1: Estudiante o Familia -> EXCLUSIVAMENTE su propio registro por auth_user_id
         if (scope.rol === "estudiante" || scope.rol === "familia") {
           setCourses(allCourses);
-          let studentQuery = supabase
-            .from("estudiantes")
-            .select("*, curso:cursos(id, nombre, tutor:perfiles_usuarios(id, nombres_completos)), tutor:perfiles_usuarios(id, nombres_completos)")
-            .eq("activo", true);
+          const { data: authData } = await supabase.auth.getUser();
+          const authUserId = authData?.user?.id || "";
 
-          if (scope.cedula) {
-            studentQuery = studentQuery.eq("cedula", scope.cedula);
-          } else if (scope.nombresCompletos) {
-            studentQuery = studentQuery.ilike("nombres_completos", `%${scope.nombresCompletos.split(" ")[0]}%`);
+          if (!authUserId) {
+            setAvailableStudents([]);
+            setLoading(false);
+            return;
           }
 
-          const { data: stData } = await studentQuery.limit(1);
+          const { data: stData } = await supabase
+            .from("estudiantes")
+            .select(
+              "*, curso:cursos(id, nombre, tutor:perfiles_usuarios(id, nombres_completos)), tutor:perfiles_usuarios(id, nombres_completos)"
+            )
+            .eq("auth_user_id", authUserId)
+            .eq("activo", true)
+            .limit(1);
+
           const list = (stData || []) as unknown as Estudiante[];
           setAvailableStudents(list);
           if (list.length > 0) setSelectedStudentId(list[0].id);
@@ -151,11 +167,12 @@ export default function StudentFamilyDashboardPage() {
     if (!studentId) {
       setSubjectGrades([]);
       setDeceAlerts([]);
+      setTeacherNotices([]);
       return;
     }
     setLoadingStudentData(true);
     try {
-      const [calRes, attRes, alertRes] = await Promise.all([
+      const [calRes, attRes, alertRes, notifRes] = await Promise.all([
         supabase
           .from("calificaciones")
           .select("trimestre, promedio_trimestral, asignatura:asignaturas(nombre)")
@@ -168,8 +185,15 @@ export default function StudentFamilyDashboardPage() {
           .from("alertas_dece")
           .select("id, tipo_alerta, nivel_riesgo, asunto, comunicado, estado, created_at")
           .eq("estudiante_id", studentId)
-          .eq("visible_familia", true)
+          .or("visible_familia.is.null,visible_familia.eq.true")
           .order("created_at", { ascending: false }),
+        (supabase as any)
+          .from("notificaciones")
+          .select("id, remitente_nombre, titulo, mensaje, estudiante_id, created_at")
+          .eq("audiencia", "estudiantes")
+          .or(`estudiante_id.eq.${studentId},estudiante_id.is.null`)
+          .order("created_at", { ascending: false })
+          .limit(25),
       ]);
 
       // Agrupar calificaciones por asignatura
@@ -207,11 +231,17 @@ export default function StudentFamilyDashboardPage() {
         setAttendancePct(100);
       }
 
-      // Comunicados DECE
+      // Comunicados DECE y Docentes
       if (!alertRes.error && alertRes.data) {
         setDeceAlerts(alertRes.data as FamilyDECEAlert[]);
       } else {
         setDeceAlerts([]);
+      }
+
+      if (!notifRes.error && notifRes.data) {
+        setTeacherNotices(notifRes.data as StudentNotification[]);
+      } else {
+        setTeacherNotices([]);
       }
     } catch (err) {
       console.error("Error cargando detalle estudiantil:", err);
@@ -382,12 +412,12 @@ export default function StudentFamilyDashboardPage() {
 
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
                   <span className="text-[10px] text-slate-400 font-bold uppercase block">
-                    Comunicados DECE
+                    Comunicados
                   </span>
                   <span className="text-2xl font-black font-mono text-rose-700">
-                    {deceAlerts.length}
+                    {deceAlerts.length + teacherNotices.length}
                   </span>
-                  <span className="text-[10px] text-slate-500 block">Notificaciones</span>
+                  <span className="text-[10px] text-slate-500 block">DECE y Docentes</span>
                 </div>
               </div>
             </div>
@@ -404,7 +434,7 @@ export default function StudentFamilyDashboardPage() {
                   </h3>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Escala oficial MINEDUC: DAR (9-10), AAR (7-8.99), PAAR (4.01-6.99), NAAR (≤4).
+                  Escala oficial MINEDEC: DAR (9-10), AAR (7-8.99), PAAR (4.01-6.99), NAAR (≤4).
                 </p>
               </div>
 
@@ -432,7 +462,7 @@ export default function StudentFamilyDashboardPage() {
                       <th className="py-3 px-3 text-center">2do Trimestre</th>
                       <th className="py-3 px-3 text-center">3er Trimestre</th>
                       <th className="py-3 px-3 text-center">Promedio Anual</th>
-                      <th className="py-3 px-3 text-center">Escala MinEduc</th>
+                      <th className="py-3 px-3 text-center">Escala MINEDEC</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -471,27 +501,27 @@ export default function StudentFamilyDashboardPage() {
             )}
           </div>
 
-          {/* Comunicados DECE */}
+          {/* Comunicados del DECE y Docentes */}
           <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-sm space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <ShieldAlert className="w-5 h-5 text-rose-600" />
               <h3 className="text-lg font-black text-slate-900">
-                Comunicados DECE y Seguimiento Estudiantil
+                Comunicados del DECE y Docentes
               </h3>
             </div>
 
-            {deceAlerts.length === 0 ? (
+            {deceAlerts.length === 0 && teacherNotices.length === 0 ? (
               <div className="p-6 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center gap-3 text-xs text-emerald-900">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>
-                  El estudiante no registra alertas ni comunicados DECE pendientes.
+                  El estudiante no registra alertas ni comunicados pendientes del DECE o Docentes.
                 </span>
               </div>
             ) : (
               <div className="space-y-3">
                 {deceAlerts.map((al) => (
                   <div
-                    key={al.id}
+                    key={`dece-${al.id}`}
                     className={`p-4 rounded-2xl border ${
                       al.nivel_riesgo === "CRITICO"
                         ? "bg-rose-50/70 border-rose-200"
@@ -515,7 +545,31 @@ export default function StudentFamilyDashboardPage() {
                     </div>
                     <p className="text-xs text-slate-700 leading-relaxed">{al.comunicado}</p>
                     <div className="mt-2 text-[10px] font-bold text-slate-500 uppercase">
-                      Estado: {al.estado.replace("_", " ")}
+                      Estado: {String(al.estado || "Pendiente").replace("_", " ")}
+                    </div>
+                  </div>
+                ))}
+
+                {teacherNotices.map((nt) => (
+                  <div
+                    key={`notif-${nt.id}`}
+                    className="p-4 rounded-2xl border bg-blue-50/60 border-blue-200"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-black text-slate-900">{nt.titulo}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-blue-200 text-blue-800">
+                          {nt.estudiante_id ? "Comunicado Individual" : "Aviso General"}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                        <Calendar className="w-3 h-3" />
+                        {new Date(nt.created_at).toLocaleDateString("es-EC")}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 leading-relaxed">{nt.mensaje}</p>
+                    <div className="mt-2 text-[10px] font-bold text-blue-800">
+                      Enviado por: {nt.remitente_nombre || "Dirección / Docente"}
                     </div>
                   </div>
                 ))}

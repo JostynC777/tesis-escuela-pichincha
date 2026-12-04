@@ -201,6 +201,23 @@ export interface Planificacion {
 }
 
 // ============================================================================
+// 9. ENTIDAD: CalendarioEvento
+// ============================================================================
+export type TipoAudienciaEvento = "todos" | "grupo";
+
+export interface CalendarioEvento {
+  id: string;
+  titulo: string;
+  descripcion?: string | null;
+  fecha: string;
+  hora_inicio?: string | null;
+  tipo_audiencia: TipoAudienciaEvento;
+  destinatarios_ids: string[];
+  creado_por?: string | null;
+  created_at?: string;
+}
+
+// ============================================================================
 // SCHEMA GENERICO PARA EL CLIENTE SUPABASE (createClient<Database>)
 // ============================================================================
 export interface Database {
@@ -252,6 +269,12 @@ export interface Database {
         Row: Planificacion;
         Insert: Partial<Planificacion>;
         Update: Partial<Planificacion>;
+        Relationships: [];
+      };
+      calendario_eventos: {
+        Row: CalendarioEvento;
+        Insert: Partial<CalendarioEvento>;
+        Update: Partial<CalendarioEvento>;
         Relationships: [];
       };
     };

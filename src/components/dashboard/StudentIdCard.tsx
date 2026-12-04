@@ -83,7 +83,7 @@ export function StudentIdCardModal({ student, onClose }: StudentIdCardModalProps
             <div className="px-4 pt-4 pb-3 text-center border-b border-blue-700/40 bg-blue-950/40">
               <div className="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-200 text-[10px] font-semibold mb-1">
                 <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                <span>MINISTERIO DE EDUCACION</span>
+                <span>MINISTERIO DE EDUCACIÓN, DEPORTE Y CULTURA</span>
               </div>
               <h4 className="text-xs font-black tracking-wider uppercase text-white">
                 Escuela de Educacion Basica

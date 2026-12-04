@@ -86,7 +86,7 @@ export function GradeEditorModal({
         <div className="flex items-center justify-between pb-4 border-b border-slate-100">
           <div>
             <span className="text-[11px] font-bold uppercase text-blue-700 block">
-              Registro Trimestral de Calificaciones (MinEduc)
+              Registro Trimestral de Calificaciones (MINEDEC)
             </span>
             <h3 className="text-lg font-black text-slate-900 mt-0.5">
               {student.studentName}

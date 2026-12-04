@@ -6,10 +6,15 @@ import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
 import { Curso, Asignatura } from "@/types/database.types";
 import {
+  ActaPrefillContext,
+  BajoDesempenoActaPanel,
+} from "@/components/dashboard/BajoDesempenoActaPanel";
+import {
   ClipboardList,
   CheckCircle2,
   AlertTriangle,
   XCircle,
+  X,
   Search,
   Filter,
   Save,
@@ -60,6 +65,9 @@ export default function TeacherGradesPage() {
   const [courses, setCourses] = useState<Curso[]>([]);
   const [subjects, setSubjects] = useState<Asignatura[]>([]);
   const [docenteId, setDocenteId] = useState<string>("");
+  const [docenteNombre, setDocenteNombre] = useState<string>("");
+  const [showActaModal, setShowActaModal] = useState<boolean>(false);
+  const [actaPrefill, setActaPrefill] = useState<ActaPrefillContext | null>(null);
 
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
@@ -109,6 +117,9 @@ export default function TeacherGradesPage() {
 
         if (scope.profileId) {
           setDocenteId(scope.profileId);
+        }
+        if (scope.nombresCompletos) {
+          setDocenteNombre(scope.nombresCompletos);
         }
       } catch (err) {
         console.error("Error cargando catalogos:", err);
@@ -320,6 +331,33 @@ export default function TeacherGradesPage() {
     };
   }, [students]);
 
+  const atRiskStudents = useMemo(
+    () => students.filter((s) => s.promedio < 7.0),
+    [students]
+  );
+
+  const openActaForStudent = (st: StudentGradeRow | undefined) => {
+    if (!st) {
+      setActaPrefill(null);
+      setShowActaModal(true);
+      return;
+    }
+    setActaPrefill({
+      estudiante_id: st.id,
+      estudiante_nombre: st.studentName,
+      estudiante_cedula: st.cedula,
+      curso_id: selectedCourseId,
+      curso_nombre: selectedCourseName,
+      asignatura_id: selectedSubjectId,
+      asignatura_nombre: selectedSubjectName,
+      trimestre: selectedTerm,
+      promedio: st.promedio,
+      docente_id: docenteId,
+      docente_nombre: docenteNombre || "Docente Responsable",
+    });
+    setShowActaModal(true);
+  };
+
   return (
     <div className="space-y-6 pb-12">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm">
@@ -334,7 +372,7 @@ export default function TeacherGradesPage() {
             </Link>
             <span className="text-slate-300">•</span>
             <span className="text-xs font-extrabold text-blue-700 uppercase tracking-wider bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-              MINEDUC Ecuador
+              MINEDEC Ecuador
             </span>
           </div>
 
@@ -371,6 +409,21 @@ export default function TeacherGradesPage() {
           </button>
 
           <button
+            type="button"
+            onClick={() => openActaForStudent(atRiskStudents[0] || students[0])}
+            disabled={students.length === 0}
+            className="px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+            <span>Alerta de Desempeño (&lt; 7)</span>
+            {atRiskStudents.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none">
+                {atRiskStudents.length}
+              </span>
+            )}
+          </button>
+
+          <button
             onClick={handleSaveChanges}
             disabled={isSaving || students.length === 0}
             className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
@@ -402,6 +455,49 @@ export default function TeacherGradesPage() {
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 flex items-center gap-2.5 text-xs font-bold">
           <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
           <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {!loading && atRiskStudents.length > 0 && (
+        <div className="no-print p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-300 shadow-sm space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-black text-amber-950">
+                  Alerta Temprana de Bajo Desempeño: {atRiskStudents.length} estudiante(s) con promedio menor a 7.00
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  Genera el Informe / Acta oficial (Ruta Bajo Desempeño V2.0) y registra la alerta en DECE.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {atRiskStudents.map((st) => (
+              <div
+                key={st.id}
+                className="flex items-center justify-between gap-2 bg-white px-3.5 py-2.5 rounded-xl border border-amber-200 shadow-sm"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 truncate">
+                    {st.studentName}
+                  </p>
+                  <p className="text-[11px] font-mono font-black text-rose-700">
+                    Promedio: {st.promedio.toFixed(2)} / 10
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openActaForStudent(st)}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-rose-700 hover:bg-rose-800 text-white shrink-0 shadow-sm"
+                >
+                  Generar Acta y Alerta
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -772,6 +868,38 @@ export default function TeacherGradesPage() {
           </div>
         </div>
       </div>
+
+      {/* Modal de Alerta de Desempeño (< 7) y Acta Oficial */}
+      {showActaModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/65 backdrop-blur-sm">
+          <div className="w-full max-w-5xl max-h-[92vh] bg-slate-50 rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+            <div className="no-print flex items-center justify-between px-6 py-4 bg-white border-b border-slate-200 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-amber-600" />
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">
+                    Alerta de Desempeño (&lt; 7) y Acta de Refuerzo
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {selectedCourseName} • {selectedSubjectName} • {selectedTermLabel}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowActaModal(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto">
+              <BajoDesempenoActaPanel prefill={actaPrefill} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

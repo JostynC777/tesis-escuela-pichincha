@@ -34,7 +34,7 @@ export const BASIC_EDUCATION_LEVELS: BasicEducationLevel[] = [
       "Rincones de juego-trabajo y rincones de lectura infantil",
       "Estimulación del lenguaje oral y fonética lúdica",
       "Desarrollo de la motricidad fina y coordinación motriz",
-      "Ración diaria del Programa de Alimentación Escolar MinEduc",
+      "Ración diaria del Programa de Alimentación Escolar MINEDEC",
     ],
     curriculumFocus: [
       "Expresión corporal y motricidad",
@@ -82,7 +82,7 @@ export const BASIC_EDUCATION_LEVELS: BasicEducationLevel[] = [
       "Lectura comprensiva, caligrafía y ortografía básica",
       "Operaciones aritméticas y resolución de problemas cotidianos",
       "Ciencias Naturales enfocadas en la flora y fauna de Lloa",
-      "Textos escolares gratuitos y cuadernos de trabajo MinEduc",
+      "Textos escolares gratuitos y cuadernos de trabajo MINEDEC",
     ],
     curriculumFocus: [
       "Lengua y Literatura: Comprensión y producción de textos",
@@ -168,7 +168,7 @@ export function AcademicOffering() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold mb-3 border border-blue-200">
               <School className="w-3.5 h-3.5 text-blue-700" />
-              <span>Ministerio de Educación del Ecuador • Régimen Sierra</span>
+              <span>Ministerio de Educación, Deporte y Cultura del Ecuador • Régimen Sierra</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
               Niveles de Educación Básica • Escuela Pichincha
@@ -327,7 +327,7 @@ export function AcademicOffering() {
             {/* School benefits */}
             <div className="bg-blue-50/60 p-4 rounded-2xl border border-blue-100 mb-6 space-y-2">
               <span className="text-xs font-bold text-blue-900 uppercase tracking-wider block">
-                Beneficios Escolares Gratuitos (MinEduc):
+                Beneficios Escolares Gratuitos (MINEDEC):
               </span>
               <ul className="space-y-1 text-xs text-blue-800">
                 {activeModalLevel.highlights.map((h, i) => (

@@ -22,52 +22,14 @@ import {
   ChevronDown,
 } from "lucide-react";
 
-const SHOW_QUICK_ACCESS = true;
+const SHOW_QUICK_ACCESS = false;
 
-const QUICK_ACCESS_ACCOUNTS = [
-  {
-    rol: "Admin",
-    nombre: "Jostyn Cumbajin",
-    email: "admin@pichincha.edu.ec",
-    password: "Pichincha2026*",
-  },
-  {
-    rol: "Directora",
-    nombre: "Leticia Maribel Herrera Herrera",
-    email: "leticia.herrera@docentes.educacion.edu.ec",
-    password: "Pichincha2026*",
-  },
-  {
-    rol: "Docente (Inicial 1)",
-    nombre: "Maria Laura Simbana Valdez",
-    email: "laura.simbana@docentes.educacion.edu.ec",
-    password: "Pichincha2026*",
-  },
-  {
-    rol: "Docente (5.º EGB)",
-    nombre: "Virna Elizabeth Montalvo Mendoza",
-    email: "virna.montalvo@docentes.educacion.edu.ec",
-    password: "Pichincha2026*",
-  },
-  {
-    rol: "Docente (6.º EGB)",
-    nombre: "Ivone Jaqueline Pilco Fernandez",
-    email: "ivone.pilco@uepichincha.edu.ec",
-    password: "Pichincha2026*",
-  },
-  {
-    rol: "Docente (8.º EGB / 3.º BT)",
-    nombre: "Roberto Agustin Briceno Mena",
-    email: "agustin.briceno@docentes.educacion.edu.ec",
-    password: "Pichincha2026*",
-  },
-  {
-    rol: "Docente (Educación Física)",
-    nombre: "Danilo Vladimir Escobar Gavilanes",
-    email: "danilo.escobar@docentes.educacion.edu.ec",
-    password: "Pichincha2026*",
-  },
-];
+const QUICK_ACCESS_ACCOUNTS: {
+  rol: string;
+  nombre: string;
+  email: string;
+  password: string;
+}[] = [];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -101,14 +63,17 @@ export default function LoginPage() {
 
     // Validación de campos vacíos
     if (!email.trim() || !password.trim()) {
-      setErrorMessage("Por favor, complete todos los campos (correo institucional y contraseña).");
+      setErrorMessage("Por favor, complete todos los campos (correo o cédula y contraseña).");
       return;
     }
 
     setLoading(true);
 
     try {
-      const cleanEmail = email.trim().toLowerCase();
+      const rawIdentifier = email.trim();
+      const cleanEmail = rawIdentifier.includes("@")
+        ? rawIdentifier.toLowerCase()
+        : `${rawIdentifier}@estudiantes.pichincha.edu.ec`.toLowerCase();
 
       // 1. Intentar autenticación con Supabase Auth
       const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
@@ -141,6 +106,38 @@ export default function LoginPage() {
         }
 
         setErrorMessage(authError.message || "No se pudo iniciar sesión en Supabase.");
+        return;
+      }
+
+      // 2.5 Verificar si es cuenta de Estudiante/Familia
+      const { data: studentRow } = authData?.user?.id
+        ? await supabase
+            .from("estudiantes")
+            .select("id, cedula, nombres, apellidos, nombres_completos")
+            .eq("auth_user_id", authData.user.id)
+            .maybeSingle()
+        : { data: null };
+
+      if (
+        authData?.user?.user_metadata?.rol === "estudiante" ||
+        studentRow
+      ) {
+        const st: any = studentRow;
+        const studentName =
+          st?.nombres_completos ||
+          `${st?.apellidos || ""} ${st?.nombres || ""}`.trim() ||
+          authData?.user?.user_metadata?.nombres_completos ||
+          "Estudiante";
+
+        if (typeof window !== "undefined") {
+          sessionStorage.setItem("escuela_user_role", "estudiante");
+          sessionStorage.setItem("escuela_user_name", studentName);
+          sessionStorage.setItem("escuela_user_email", cleanEmail);
+          localStorage.setItem("escuela_user_role", "estudiante");
+          localStorage.setItem("escuela_user_name", studentName);
+          localStorage.setItem("escuela_user_email", cleanEmail);
+        }
+        router.push("/dashboard/student");
         return;
       }
 
@@ -283,7 +280,7 @@ export default function LoginPage() {
           <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-indigo-400 rounded-full blur-3xl" />
         </div>
 
-        {/* Encabezado Superior: Placeholder Logo MINEDUC */}
+        {/* Encabezado Superior: Placeholder Logo MINEDEC */}
         <div className="relative z-10">
           <div className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 mb-8">
             <div className="w-8 h-8 rounded-xl bg-blue-700 flex items-center justify-center font-black text-white text-xs shadow-inner">
@@ -291,7 +288,7 @@ export default function LoginPage() {
             </div>
             <div className="flex flex-col text-left">
               <span className="text-[11px] font-extrabold tracking-wider uppercase text-blue-200">
-                Ministerio de Educación y Deporte
+                Ministerio de Educación, Deporte y Cultura
               </span>
               <span className="text-[10px] text-slate-300 font-medium">
                 Gobierno de la República del Ecuador • Distrito 17D01
@@ -314,7 +311,7 @@ export default function LoginPage() {
             </p>
 
             <p className="text-sm text-slate-300 leading-relaxed max-w-lg pt-1">
-              Sistema digital institucional para el control y seguimiento pedagógico, toma de asistencia automatizada en aula y cálculo de notas bajo la normativa oficial del MINEDUC.
+              Sistema digital institucional para el control y seguimiento pedagógico, toma de asistencia automatizada en aula y cálculo de notas bajo la normativa oficial del MINEDEC.
             </p>
           </div>
         </div>
@@ -425,23 +422,23 @@ export default function LoginPage() {
           {/* Formulario Principal */}
           <form onSubmit={handleSubmit} className="space-y-5">
 
-            {/* Campo 1: Correo Institucional */}
+            {/* Campo 1: Correo Institucional o Cédula de estudiante */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Correo Institucional
+                Correo institucional o Cédula de estudiante
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                   <Mail className="w-4 h-4" />
                 </div>
                 <input
-                  type="email"
+                  type="text"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  placeholder="ej. laura.simbana@pichincha.edu.ec"
+                  placeholder="ej. laura.simbana@pichincha.edu.ec o 1712345678"
                   required
                   className="w-full pl-10 pr-4 py-2.5 text-xs font-bold bg-white border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 transition-all text-slate-900 placeholder:text-slate-400 placeholder:font-normal shadow-sm"
                 />

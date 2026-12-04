@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario } from "@/lib/roleScope";
+import { InstitutionalCalendarWidget } from "@/components/dashboard/InstitutionalCalendarWidget";
 import {
   School,
   ClipboardList,
@@ -31,7 +32,9 @@ interface DashboardMetrics {
 
 export default function DashboardHubPage() {
   const [loading, setLoading] = useState<boolean>(true);
-  const [userRole, setUserRole] = useState<string>("admin");
+  const [userRole, setUserRole] = useState<string>("docente");
+  const [profileId, setProfileId] = useState<string>("");
+  const [roleResolved, setRoleResolved] = useState<boolean>(false);
   const [metrics, setMetrics] = useState<DashboardMetrics>({
     totalEstudiantes: 0,
     cursosActivos: 0,
@@ -63,18 +66,27 @@ export default function DashboardHubPage() {
             sessionStorage.getItem("escuela_user_email") ||
             localStorage.getItem("escuela_user_email") ||
             "";
+        }
+
+        let resolvedRole = "docente";
+        if (typeof window !== "undefined") {
           const storedRole =
             sessionStorage.getItem("escuela_user_role") ||
             localStorage.getItem("escuela_user_role");
-          if (storedRole) setUserRole(storedRole.trim().toLowerCase());
+          if (storedRole) resolvedRole = storedRole.trim().toLowerCase();
         }
 
         if (authUserId || email) {
           const profile = await findPerfilUsuario(authUserId, email);
-          if (profile?.rol) {
-            setUserRole(String(profile.rol).trim().toLowerCase());
+          if (profile) {
+            setProfileId(profile.id);
+            if (profile.rol) {
+              resolvedRole = String(profile.rol).trim().toLowerCase();
+            }
           }
         }
+        setUserRole(resolvedRole);
+        setRoleResolved(true);
 
         // 2. Consultar datos reales en paralelo
         const [
@@ -252,7 +264,7 @@ export default function DashboardHubPage() {
       href: "/dashboard/teacher/grades",
       desc: "Ingreso de notas sobre 10 puntos (Formativa 70%, Proyecto 10%, Sumativa 20%) con cálculo automático instantáneo.",
       icon: ClipboardList,
-      badge: "Ponderación MINEDUC",
+      badge: "Ponderación MINEDEC",
       btnText: "Ingresar Calificaciones 70/10/20",
       features: [
         "Ponderación oficial: Formativa (70%), Proyecto (10%), Sumativa (20%)",
@@ -276,7 +288,7 @@ export default function DashboardHubPage() {
     {
       title: "Sábana General de Notas",
       href: "/dashboard/teacher",
-      desc: "Consolidado anual por curso y asignatura con promedios de los 3 trimestres, escala MINEDUC y alertas tempranas DECE.",
+      desc: "Consolidado anual por curso y asignatura con promedios de los 3 trimestres, escala MINEDEC y alertas tempranas DECE.",
       icon: UserCheck,
       badge: "Anual",
       btnText: "Ver Sábana General",
@@ -376,6 +388,13 @@ export default function DashboardHubPage() {
           })}
         </div>
       </div>
+
+      {/* Calendario y Próximos Eventos (Visibilidad Fail-Closed por Rol) */}
+      <InstitutionalCalendarWidget
+        userRole={userRole}
+        profileId={profileId}
+        roleResolved={roleResolved}
+      />
 
       {/* Main Modules Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

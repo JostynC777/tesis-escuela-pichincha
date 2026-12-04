@@ -969,7 +969,7 @@ export default function StudentManagementPage() {
                     />
                   </div>
                   <p className="text-[10px] text-slate-500 mt-1">
-                    Compatible con formatos oficiales del MinEduc (No., Cédula, Nombres Completos, Cuenta).
+                    Compatible con formatos oficiales del MINEDEC (No., Cédula, Nombres Completos, Cuenta).
                   </p>
                 </div>
               </div>

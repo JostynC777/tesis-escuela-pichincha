@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 import {
   ShieldCheck,
   Search,
@@ -25,43 +26,13 @@ interface VerificationStudent {
   colacionEscolar: string;
 }
 
-const MOCK_REGISTER: Record<string, VerificationStudent> = {
-  "1724893012": {
-    cedula: "1724893012",
-    name: "Toapanta Pillajo Mateo Sebastián",
-    grade: "5to Grado de Educación General Básica",
-    parallel: "Paralelo A - Jornada Matutina",
-    tutor: "Lic. María Elena Guamán",
-    status: "Matrícula Ordinaria Activa (2026 - 2027)",
-    colacionEscolar: "Asignado y Entregado",
-  },
-  "1719823410": {
-    cedula: "1719823410",
-    name: "Chiluisa Morales Doménica Estefanía",
-    grade: "5to Grado de Educación General Básica",
-    parallel: "Paralelo A - Jornada Matutina",
-    tutor: "Lic. María Elena Guamán",
-    status: "Matrícula Ordinaria Activa (2026 - 2027)",
-    colacionEscolar: "Asignado y Entregado",
-  },
-  "1729014523": {
-    cedula: "1729014523",
-    name: "Quishpe Guamán Jostyn Alexander",
-    grade: "5to Grado de Educación General Básica",
-    parallel: "Paralelo A - Jornada Matutina",
-    tutor: "Lic. María Elena Guamán",
-    status: "Matrícula Ordinaria Activa con Refuerzo DECE",
-    colacionEscolar: "Asignado y Entregado",
-  },
-};
-
 export function CertificateValidator() {
   const [cedulaInput, setCedulaInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VerificationStudent | null>(null);
   const [notFound, setNotFound] = useState(false);
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = cedulaInput.trim();
     if (!clean) return;
@@ -70,27 +41,37 @@ export function CertificateValidator() {
     setNotFound(false);
     setResult(null);
 
-    setTimeout(() => {
-      const match = MOCK_REGISTER[clean];
-      if (match) {
-        setResult(match);
+    try {
+      const { data, error } = await supabase
+        .from("estudiantes")
+        .select(
+          "cedula, nombres, apellidos, nombres_completos, curso:cursos(nombre, nivel, tutor:perfiles_usuarios(nombres_completos))"
+        )
+        .eq("cedula", clean)
+        .eq("activo", true)
+        .maybeSingle();
+
+      if (!error && data) {
+        const st: any = data;
+        setResult({
+          cedula: st.cedula,
+          name:
+            st.nombres_completos ||
+            `${st.apellidos || ""} ${st.nombres || ""}`.trim(),
+          grade: st.curso?.nombre || "Curso asignado",
+          parallel: st.curso?.nivel || "Jornada Matutina",
+          tutor: st.curso?.tutor?.nombres_completos || "Docente Tutor",
+          status: "Matrícula Ordinaria Activa (2026 - 2027)",
+          colacionEscolar: "Asignado según padrón institucional",
+        });
       } else {
         setNotFound(true);
       }
+    } catch {
+      setNotFound(true);
+    } finally {
       setLoading(false);
-    }, 600);
-  };
-
-  const handleQuickTest = (ced: string) => {
-    setCedulaInput(ced);
-    setLoading(true);
-    setNotFound(false);
-    setResult(null);
-
-    setTimeout(() => {
-      setResult(MOCK_REGISTER[ced]);
-      setLoading(false);
-    }, 400);
+    }
   };
 
   return (
@@ -133,32 +114,6 @@ export function CertificateValidator() {
               {loading ? "Consultando..." : "Consultar Matrícula"}
             </button>
           </form>
-
-          {/* Quick-test buttons */}
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-slate-500 font-semibold">Cédulas de prueba:</span>
-            <button
-              type="button"
-              onClick={() => handleQuickTest("1724893012")}
-              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-blue-700 border border-slate-200 font-medium"
-            >
-              1724893012 (Mateo Toapanta)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickTest("1719823410")}
-              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-blue-700 border border-slate-200 font-medium"
-            >
-              1719823410 (Doménica Chiluisa)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickTest("1729014523")}
-              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-blue-700 border border-slate-200 font-medium"
-            >
-              1729014523 (Jostyn Quishpe)
-            </button>
-          </div>
         </div>
 
         {/* Verification result display */}
@@ -201,7 +156,7 @@ export function CertificateValidator() {
                 <span className="font-mono font-bold text-slate-800">{result.cedula}</span>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <span className="text-slate-500 block">Colación Escolar MinEduc:</span>
+                <span className="text-slate-500 block">Colación Escolar MINEDEC:</span>
                 <span className="font-bold text-emerald-700">{result.colacionEscolar}</span>
               </div>
             </div>

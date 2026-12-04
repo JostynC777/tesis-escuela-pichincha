@@ -10,13 +10,24 @@ import {
   Curso,
   Asignatura,
   Estudiante,
+  CalendarioEvento,
+  TipoAudienciaEvento,
 } from "@/types/database.types";
+import {
+  CALENDAR_MONTHS,
+  CALENDAR_WEEKDAYS,
+  buildMonthGrid,
+  formatEventDateLabel,
+  formatEventTimeLabel,
+  getTodayLocalIso,
+  isCalendarManagerRole,
+  sortCalendarEvents,
+} from "@/lib/calendarUtils";
 import { StudentIdCardModal } from "@/components/dashboard/StudentIdCard";
 import {
   Settings,
   Users,
   Calendar,
-  Award,
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
@@ -48,11 +59,17 @@ import {
   FolderOpen,
   QrCode,
   ShieldAlert,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Globe,
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState<boolean>(false);
+  const [userRole, setUserRole] = useState<string>("docente");
+  const [currentProfileId, setCurrentProfileId] = useState<string>("");
   const [activeTab, setActiveTab] = useState<
     "docentes" | "estudiantes" | "dece" | "cursos" | "asignaturas" | "evaluacion"
   >("docentes");
@@ -64,7 +81,34 @@ export default function AdminSettingsPage() {
   const [assignments, setAssignments] = useState<any[]>([]);
   const [students, setStudents] = useState<Estudiante[]>([]);
   const [deceAlerts, setDeceAlerts] = useState<any[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarioEvento[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+
+  // Calendario Institucional por mes
+  const initialNow = new Date();
+  const [calendarYear, setCalendarYear] = useState<number>(initialNow.getFullYear());
+  const [calendarMonth, setCalendarMonth] = useState<number>(initialNow.getMonth());
+  const [selectedCalendarDay, setSelectedCalendarDay] = useState<string | null>(null);
+  const [showEventModal, setShowEventModal] = useState<boolean>(false);
+  const [eventTitle, setEventTitle] = useState<string>("");
+  const [eventDate, setEventDate] = useState<string>(getTodayLocalIso());
+  const [eventTime, setEventTime] = useState<string>("");
+  const [eventDescription, setEventDescription] = useState<string>("");
+  const [eventAudience, setEventAudience] = useState<TipoAudienciaEvento>("todos");
+  const [eventRecipientIds, setEventRecipientIds] = useState<string[]>([]);
+  const [eventTeacherSearch, setEventTeacherSearch] = useState<string>("");
+  const [savingEvent, setSavingEvent] = useState<boolean>(false);
+  const [eventFormError, setEventFormError] = useState<string | null>(null);
+
+  // Generación de cuentas de estudiantes
+  const [generatingStudentAccounts, setGeneratingStudentAccounts] = useState<boolean>(false);
+  const [resettingStudentId, setResettingStudentId] = useState<string | null>(null);
+  const [studentAccountsSummary, setStudentAccountsSummary] = useState<{
+    createdCount: number;
+    linkedCount: number;
+    alreadyActiveCount: number;
+    skippedCount: number;
+  } | null>(null);
 
   // Modales
   const [showTeacherModal, setShowTeacherModal] = useState<boolean>(false);
@@ -81,11 +125,15 @@ export default function AdminSettingsPage() {
 
   const [showSubjectModal, setShowSubjectModal] = useState<boolean>(false);
   const [editingSubject, setEditingSubject] = useState<Asignatura | null>(null);
+  const [subjectName, setSubjectName] = useState<string>("");
+  const [subjectArea, setSubjectArea] = useState<string>("Tronco Común");
+  const [savingSubject, setSavingSubject] = useState<boolean>(false);
+  const [subjectFormError, setSubjectFormError] = useState<string | null>(null);
 
   const [showAssignmentModal, setShowAssignmentModal] = useState<boolean>(false);
   const [activeTeacherForAssign, setActiveTeacherForAssign] = useState<PerfilUsuario | null>(null);
 
-  const [deleteConfirm, setDeleteConfirm] = useState<{ type: "docente" | "curso" | "asignatura"; id: string; name: string } | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<{ type: "docente" | "curso" | "asignatura" | "evento"; id: string; name: string } | null>(null);
 
   // Filtros
   const [teacherSearch, setTeacherSearch] = useState<string>("");
@@ -108,13 +156,14 @@ export default function AdminSettingsPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [tRes, cRes, sRes, dacRes, stRes, deceRes] = await Promise.all([
+      const [tRes, cRes, sRes, dacRes, stRes, deceRes, calRes] = await Promise.all([
         supabase.from("perfiles_usuarios").select("*").order("nombres_completos"),
         supabase.from("cursos").select("*, tutor:perfiles_usuarios(id, nombres_completos)").order("orden"),
         supabase.from("asignaturas").select("*").order("nombre"),
         supabase.from("docente_asignatura_curso").select("*, docente:perfiles_usuarios(nombres_completos, correo), asignatura:asignaturas(nombre), curso:cursos(nombre)"),
         supabase.from("estudiantes").select("*, curso:cursos(id, nombre), tutor:perfiles_usuarios(id, nombres_completos)").eq("activo", true).order("apellidos"),
         (supabase as any).from("alertas_dece").select("*, estudiante:estudiantes(nombres, apellidos, cedula), curso:cursos(nombre)").order("created_at", { ascending: false }),
+        (supabase.from("calendario_eventos") as any).select("*").order("fecha", { ascending: true }).order("hora_inicio", { ascending: true }),
       ]);
 
       if (tRes.data) setTeachers(tRes.data as unknown as PerfilUsuario[]);
@@ -123,6 +172,9 @@ export default function AdminSettingsPage() {
       if (dacRes.data) setAssignments(dacRes.data as any[]);
       if (stRes.data) setStudents(stRes.data as unknown as Estudiante[]);
       if (!deceRes.error && deceRes.data) setDeceAlerts(deceRes.data as any[]);
+      if (!calRes.error && calRes.data) {
+        setCalendarEvents(sortCalendarEvents(calRes.data as CalendarioEvento[]));
+      }
     } catch (err: any) {
       console.error("Error al cargar datos de administracion:", err);
       showToast("Error de conexion al cargar datos", "error");
@@ -142,6 +194,23 @@ export default function AdminSettingsPage() {
         );
         return;
       }
+      setUserRole(scope.rol);
+      setCurrentProfileId(scope.profileId);
+
+      if (typeof window !== "undefined") {
+        const tabParam = new URLSearchParams(window.location.search).get("tab");
+        if (
+          tabParam === "docentes" ||
+          tabParam === "estudiantes" ||
+          tabParam === "dece" ||
+          tabParam === "cursos" ||
+          tabParam === "asignaturas" ||
+          tabParam === "evaluacion"
+        ) {
+          setActiveTab(tabParam);
+        }
+      }
+
       setAuthorized(true);
       fetchData();
     }
@@ -310,37 +379,107 @@ export default function AdminSettingsPage() {
   // --------------------------------------------------------------------------
   // ASIGNATURAS: GUARDAR / CREAR / EDITAR
   // --------------------------------------------------------------------------
+  const openSubjectModal = (subject: Asignatura | null) => {
+    setEditingSubject(subject);
+    setSubjectName(subject?.nombre || "");
+    setSubjectArea(subject?.area || "Tronco Común");
+    setSubjectFormError(null);
+    setShowSubjectModal(true);
+  };
+
+  const closeSubjectModal = () => {
+    if (savingSubject) return;
+    setShowSubjectModal(false);
+    setEditingSubject(null);
+    setSubjectFormError(null);
+  };
+
+  const formatSubjectError = (err: any): string => {
+    const code = String(err?.code || "");
+    const message = String(err?.message || "");
+    const lower = message.toLowerCase();
+
+    if (code === "23505" || lower.includes("duplicate") || lower.includes("unique")) {
+      return "Ya existe una asignatura registrada con ese nombre.";
+    }
+    if (
+      code === "42501" ||
+      lower.includes("row-level security") ||
+      lower.includes("permission denied") ||
+      lower.includes("rls")
+    ) {
+      return "No tienes permisos (RLS) para crear o editar asignaturas. Verifica tu sesión de admin, directora o rectorado.";
+    }
+    return message || "No se pudo guardar la asignatura.";
+  };
+
   const handleSaveSubject = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    const nombre = String(formData.get("nombre") || "").trim();
-    const area = String(formData.get("area") || "Tronco Común").trim();
+    const nombre = subjectName.trim();
+    const area = subjectArea.trim() || "Tronco Común";
 
     if (!nombre) {
-      showToast("El nombre de la materia es requerido", "error");
+      const msg = "El nombre de la materia es obligatorio.";
+      setSubjectFormError(msg);
+      showToast(msg, "error");
       return;
     }
 
+    setSavingSubject(true);
+    setSubjectFormError(null);
+
     try {
       if (editingSubject) {
-        const { error } = await (supabase.from("asignaturas") as any)
+        const { data, error } = await (supabase.from("asignaturas") as any)
           .update({ nombre, area })
-          .eq("id", editingSubject.id);
+          .eq("id", editingSubject.id)
+          .select()
+          .maybeSingle();
 
         if (error) throw error;
+        if (!data) {
+          throw new Error(
+            "No se pudo actualizar la asignatura. Verifica los permisos (RLS) o que el registro exista."
+          );
+        }
+
+        setSubjects((prev) =>
+          prev
+            .map((item) =>
+              item.id === editingSubject.id ? (data as Asignatura) : item
+            )
+            .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
+        );
         showToast("Asignatura actualizada con éxito", "success");
       } else {
-        const { error } = await (supabase.from("asignaturas") as any).insert([{ nombre, area }]);
+        const { data, error } = await (supabase.from("asignaturas") as any)
+          .insert([{ nombre, area }])
+          .select()
+          .single();
+
         if (error) throw error;
+        if (data) {
+          setSubjects((prev) =>
+            [...prev, data as Asignatura].sort((a, b) =>
+              a.nombre.localeCompare(b.nombre, "es")
+            )
+          );
+        } else {
+          await fetchData();
+        }
         showToast(`Materia ${nombre} agregada con éxito`, "success");
       }
 
       setShowSubjectModal(false);
       setEditingSubject(null);
-      await fetchData();
+      setSubjectFormError(null);
     } catch (err: any) {
       console.error("Error al guardar asignatura:", err);
-      showToast("Error: " + err.message, "error");
+      const friendlyMsg = formatSubjectError(err);
+      setSubjectFormError(friendlyMsg);
+      showToast("Error: " + friendlyMsg, "error");
+    } finally {
+      setSavingSubject(false);
     }
   };
 
@@ -383,6 +522,218 @@ export default function AdminSettingsPage() {
   };
 
   // --------------------------------------------------------------------------
+  // CALENDARIO INSTITUCIONAL: CREAR / ELIMINAR EVENTOS
+  // --------------------------------------------------------------------------
+  const canManageCalendar = isCalendarManagerRole(userRole);
+
+  const openEventModal = (prefillDate?: string) => {
+    const todayIso = getTodayLocalIso();
+    const viewingCurrentMonth =
+      todayIso.startsWith(
+        `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}`
+      );
+    const defaultDate =
+      prefillDate ||
+      selectedCalendarDay ||
+      (viewingCurrentMonth
+        ? todayIso
+        : `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-01`);
+
+    setEventTitle("");
+    setEventDate(defaultDate);
+    setEventTime("");
+    setEventDescription("");
+    setEventAudience("todos");
+    setEventRecipientIds([]);
+    setEventTeacherSearch("");
+    setEventFormError(null);
+    setShowEventModal(true);
+  };
+
+  const closeEventModal = () => {
+    if (savingEvent) return;
+    setShowEventModal(false);
+    setEventFormError(null);
+  };
+
+  const toggleEventRecipient = (teacherId: string) => {
+    setEventRecipientIds((prev) =>
+      prev.includes(teacherId)
+        ? prev.filter((id) => id !== teacherId)
+        : [...prev, teacherId]
+    );
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const titulo = eventTitle.trim();
+    const fecha = eventDate.trim();
+    const hora_inicio = eventTime.trim() || null;
+    const descripcion = eventDescription.trim() || null;
+
+    if (!titulo) {
+      const msg = "El título del evento es obligatorio.";
+      setEventFormError(msg);
+      showToast(msg, "error");
+      return;
+    }
+
+    if (!fecha) {
+      const msg = "La fecha del evento es obligatoria.";
+      setEventFormError(msg);
+      showToast(msg, "error");
+      return;
+    }
+
+    if (eventAudience === "grupo" && eventRecipientIds.length === 0) {
+      const msg = "Selecciona al menos un docente para el grupo específico.";
+      setEventFormError(msg);
+      showToast(msg, "error");
+      return;
+    }
+
+    setSavingEvent(true);
+    setEventFormError(null);
+
+    try {
+      const payload = {
+        titulo,
+        descripcion,
+        fecha,
+        hora_inicio,
+        tipo_audiencia: eventAudience,
+        destinatarios_ids: eventAudience === "todos" ? [] : eventRecipientIds,
+        creado_por: currentProfileId || null,
+      };
+
+      const { data, error } = await (supabase.from("calendario_eventos") as any)
+        .insert([payload])
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      if (data) {
+        setCalendarEvents((prev) =>
+          sortCalendarEvents([...prev, data as CalendarioEvento])
+        );
+      } else {
+        await fetchData();
+      }
+
+      // Sincronizar la vista del mes con la fecha del evento recién creado
+      const [evYear, evMonth] = fecha.split("-").map(Number);
+      if (evYear && evMonth) {
+        setCalendarYear(evYear);
+        setCalendarMonth(evMonth - 1);
+      }
+      setSelectedCalendarDay(null);
+      setShowEventModal(false);
+      showToast(`Evento "${titulo}" agregado al calendario`, "success");
+    } catch (err: any) {
+      console.error("Error al guardar evento:", err);
+      const message = String(err?.message || "");
+      const code = String(err?.code || "");
+      const friendly =
+        code === "42501" || message.toLowerCase().includes("row-level security")
+          ? "No tienes permisos (RLS) para crear eventos en el calendario."
+          : message || "No se pudo guardar el evento.";
+      setEventFormError(friendly);
+      showToast("Error: " + friendly, "error");
+    } finally {
+      setSavingEvent(false);
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // CUENTAS DE ESTUDIANTES: GENERACION MASIVA Y RESTABLECIMIENTO
+  // --------------------------------------------------------------------------
+  const canManageStudentAccounts =
+    userRole === "admin" || userRole === "directora";
+
+  const handleGenerateStudentAccounts = async () => {
+    setGeneratingStudentAccounts(true);
+    setStudentAccountsSummary(null);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) {
+        showToast("No hay sesión activa para autorizar la operación.", "error");
+        return;
+      }
+
+      const res = await fetch("/api/admin/generar-cuentas-estudiantes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ mode: "bulk" }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json?.error || "Error al generar cuentas de estudiantes.", "error");
+        return;
+      }
+
+      setStudentAccountsSummary({
+        createdCount: json.createdCount || 0,
+        linkedCount: json.linkedCount || 0,
+        alreadyActiveCount: json.alreadyActiveCount || 0,
+        skippedCount: json.skippedCount || 0,
+      });
+
+      showToast(
+        `Cuentas generadas: ${json.createdCount || 0} nuevas, ${json.linkedCount || 0} enlazadas, ${json.alreadyActiveCount || 0} ya activas.`,
+        "success"
+      );
+      await fetchData();
+    } catch (err: any) {
+      showToast(err?.message || "Error de red al generar cuentas.", "error");
+    } finally {
+      setGeneratingStudentAccounts(false);
+    }
+  };
+
+  const handleResetStudentPassword = async (st: Estudiante) => {
+    setResettingStudentId(st.id);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) {
+        showToast("No hay sesión activa para autorizar la operación.", "error");
+        return;
+      }
+
+      const res = await fetch("/api/admin/generar-cuentas-estudiantes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ mode: "reset_password", estudianteId: st.id }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json?.error || "No se pudo restablecer la contraseña.", "error");
+        return;
+      }
+
+      showToast(
+        `Contraseña de ${st.apellidos} ${st.nombres} restablecida a su cédula (${json.cedula}).`,
+        "success"
+      );
+      await fetchData();
+    } catch (err: any) {
+      showToast(err?.message || "Error al restablecer contraseña.", "error");
+    } finally {
+      setResettingStudentId(null);
+    }
+  };
+
+  // --------------------------------------------------------------------------
   // ELIMINACION GENERICA
   // --------------------------------------------------------------------------
   const executeDelete = async () => {
@@ -393,13 +744,22 @@ export default function AdminSettingsPage() {
       if (deleteConfirm.type === "docente") table = "perfiles_usuarios";
       else if (deleteConfirm.type === "curso") table = "cursos";
       else if (deleteConfirm.type === "asignatura") table = "asignaturas";
+      else if (deleteConfirm.type === "evento") table = "calendario_eventos";
 
-      const { error } = await supabase.from(table).delete().eq("id", deleteConfirm.id);
+      const { error } = await (supabase.from(table) as any)
+        .delete()
+        .eq("id", deleteConfirm.id);
       if (error) throw error;
+
+      if (deleteConfirm.type === "evento") {
+        const removedId = deleteConfirm.id;
+        setCalendarEvents((prev) => prev.filter((ev) => ev.id !== removedId));
+      } else {
+        await fetchData();
+      }
 
       showToast(`${deleteConfirm.name} eliminado correctamente`, "info");
       setDeleteConfirm(null);
-      await fetchData();
     } catch (err: any) {
       console.error("Error al eliminar:", err);
       showToast("No se pudo eliminar: " + err.message, "error");
@@ -484,6 +844,54 @@ export default function AdminSettingsPage() {
       return matchesName || matchesArea || matchesTeacher;
     });
   }, [subjects, subjectSearch, teachersBySubject]);
+
+  // Datos computados del Calendario Institucional por mes
+  const todayIso = useMemo(() => getTodayLocalIso(), []);
+
+  const calendarGridCells = useMemo(
+    () => buildMonthGrid(calendarYear, calendarMonth),
+    [calendarYear, calendarMonth]
+  );
+
+  const monthPrefix = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}`;
+
+  const monthCalendarEvents = useMemo(
+    () =>
+      calendarEvents.filter((ev) =>
+        String(ev.fecha || "").startsWith(monthPrefix)
+      ),
+    [calendarEvents, monthPrefix]
+  );
+
+  const eventsByDayMap = useMemo(() => {
+    const map = new Map<string, CalendarioEvento[]>();
+    for (const ev of monthCalendarEvents) {
+      const list = map.get(ev.fecha) || [];
+      list.push(ev);
+      map.set(ev.fecha, list);
+    }
+    return map;
+  }, [monthCalendarEvents]);
+
+  const displayedCalendarEvents = useMemo(() => {
+    if (selectedCalendarDay) {
+      return monthCalendarEvents.filter((ev) => ev.fecha === selectedCalendarDay);
+    }
+    return monthCalendarEvents;
+  }, [monthCalendarEvents, selectedCalendarDay]);
+
+  const filteredEventTeachers = useMemo(() => {
+    const q = eventTeacherSearch.trim().toLowerCase();
+    const list = teachers.filter((t) => {
+      if (!q) return true;
+      return (
+        t.nombres_completos.toLowerCase().includes(q) ||
+        (t.correo || "").toLowerCase().includes(q) ||
+        (t.cargo || "").toLowerCase().includes(q)
+      );
+    });
+    return list;
+  }, [teachers, eventTeacherSearch]);
 
   if (!authorized) {
     return (
@@ -610,8 +1018,8 @@ export default function AdminSettingsPage() {
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
           }`}
         >
-          <Award className="w-4 h-4" />
-          <span>Cronograma 70/10/20</span>
+          <CalendarDays className="w-4 h-4" />
+          <span>Cronograma</span>
         </button>
       </div>
 
@@ -829,7 +1237,7 @@ export default function AdminSettingsPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2 w-full md:w-auto">
+            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
               <select
                 value={studentCourseFilter}
                 onChange={(e) => setStudentCourseFilter(e.target.value)}
@@ -842,6 +1250,25 @@ export default function AdminSettingsPage() {
                   </option>
                 ))}
               </select>
+              {canManageStudentAccounts && (
+                <button
+                  type="button"
+                  onClick={handleGenerateStudentAccounts}
+                  disabled={generatingStudentAccounts}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold whitespace-nowrap shadow-sm disabled:opacity-50"
+                >
+                  {generatingStudentAccounts ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <KeyRound className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {generatingStudentAccounts
+                      ? "Generando cuentas..."
+                      : "Generar Cuentas de Estudiantes"}
+                  </span>
+                </button>
+              )}
               <Link
                 href="/dashboard/admin/students"
                 className="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold whitespace-nowrap"
@@ -851,6 +1278,26 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
+          {studentAccountsSummary && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>
+                  Proceso completado: {studentAccountsSummary.createdCount} cuenta(s) nueva(s) creada(s),{" "}
+                  {studentAccountsSummary.linkedCount} enlazada(s) y{" "}
+                  {studentAccountsSummary.alreadyActiveCount} ya activa(s).
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStudentAccountsSummary(null)}
+                className="text-emerald-700 hover:underline text-[11px]"
+              >
+                Cerrar
+              </button>
+            </div>
+          )}
+
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -859,8 +1306,9 @@ export default function AdminSettingsPage() {
                     <th className="py-3 px-4">Estudiante</th>
                     <th className="py-3 px-4">Cédula</th>
                     <th className="py-3 px-4">Curso</th>
+                    <th className="py-3 px-4">Acceso Portal</th>
                     <th className="py-3 px-4">Código QR</th>
-                    <th className="py-3 px-4 text-right">Carnet QR</th>
+                    <th className="py-3 px-4 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -874,42 +1322,75 @@ export default function AdminSettingsPage() {
                         studentCourseFilter === "ALL" || st.curso_id === studentCourseFilter;
                       return matchesSearch && matchesCourse;
                     })
-                    .map((st) => (
-                      <tr key={st.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-4 font-bold text-slate-900">
-                          {st.apellidos} {st.nombres}
-                        </td>
-                        <td className="py-3 px-4 font-mono text-slate-700">{st.cedula}</td>
-                        <td className="py-3 px-4">
-                          <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 font-bold text-[11px]">
-                            {st.curso?.nombre || "Sin curso"}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                          {st.codigo_qr}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setActiveStudentForCard({
-                                id: st.id,
-                                cedula: st.cedula,
-                                nombres: st.nombres,
-                                apellidos: st.apellidos,
-                                codigo_qr: st.codigo_qr,
-                                curso_nombre: st.curso?.nombre,
-                                tutor_nombre: st.tutor?.nombres_completos,
-                              })
-                            }
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-bold text-[11px]"
-                          >
-                            <QrCode className="w-3.5 h-3.5" />
-                            <span>Ver Carnet</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    .map((st) => {
+                      const hasAuth = Boolean((st as any).auth_user_id);
+                      return (
+                        <tr key={st.id} className="hover:bg-slate-50">
+                          <td className="py-3 px-4 font-bold text-slate-900">
+                            {st.apellidos} {st.nombres}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-slate-700">{st.cedula}</td>
+                          <td className="py-3 px-4">
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 font-bold text-[11px]">
+                              {st.curso?.nombre || "Sin curso"}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            {hasAuth ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Cuenta Activa
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                Pendiente
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
+                            {st.codigo_qr}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {canManageStudentAccounts && (
+                                <button
+                                  type="button"
+                                  disabled={resettingStudentId === st.id}
+                                  onClick={() => handleResetStudentPassword(st)}
+                                  title="Restablecer contraseña a su cédula"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[11px] disabled:opacity-50"
+                                >
+                                  {resettingStudentId === st.id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <KeyRound className="w-3 h-3" />
+                                  )}
+                                  <span>Restablecer clave</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setActiveStudentForCard({
+                                    id: st.id,
+                                    cedula: st.cedula,
+                                    nombres: st.nombres,
+                                    apellidos: st.apellidos,
+                                    codigo_qr: st.codigo_qr,
+                                    curso_nombre: st.curso?.nombre,
+                                    tutor_nombre: st.tutor?.nombres_completos,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-bold text-[11px]"
+                              >
+                                <QrCode className="w-3.5 h-3.5" />
+                                <span>Ver Carnet</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                 </tbody>
               </table>
             </div>
@@ -1147,10 +1628,8 @@ export default function AdminSettingsPage() {
                 />
               </div>
               <button
-                onClick={() => {
-                  setEditingSubject(null);
-                  setShowSubjectModal(true);
-                }}
+                type="button"
+                onClick={() => openSubjectModal(null)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm shrink-0"
               >
                 <Plus className="w-4 h-4" />
@@ -1186,10 +1665,8 @@ export default function AdminSettingsPage() {
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
-                          onClick={() => {
-                            setEditingSubject(s);
-                            setShowSubjectModal(true);
-                          }}
+                          type="button"
+                          onClick={() => openSubjectModal(s)}
                           title="Editar asignatura"
                           className="p-1.5 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-50"
                         >
@@ -1252,41 +1729,338 @@ export default function AdminSettingsPage() {
       )}
 
       {/* ========================================================================= */}
-      {/* PESTAÑA 4: CRONOGRAMA & FORMULA 70/10/20                                  */}
+      {/* PESTAÑA 4: CRONOGRAMA                                                     */}
       {/* ========================================================================= */}
       {activeTab === "evaluacion" && (
         <div className="space-y-6">
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-            <h3 className="text-sm font-extrabold text-slate-900">
-              Reglamento de Calificación Oficial MinEduc (70/10/20)
-            </h3>
-            <p className="text-xs text-slate-500">
-              Fórmula ministerial ejecutada automáticamente por la base de datos PostgreSQL en cada inserción de notas:
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-              <div className="p-4 rounded-xl bg-blue-50 border border-blue-200">
-                <span className="text-2xl font-black text-blue-900 block">70%</span>
-                <span className="text-xs font-bold text-blue-800 block mt-1">Evaluación Formativa</span>
-                <p className="text-[11px] text-blue-700/80 mt-1">
-                  Talleres, tareas escolares, lecciones orales y escritas individuales o grupales en aula.
-                </p>
+          {/* CALENDARIO INSTITUCIONAL POR MES */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-100">
+                  <CalendarDays className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Calendario Institucional por Mes
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Eventos académicos, juntas y convocatorias sincronizadas en tiempo real con el panel docente.
+                  </p>
+                </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-purple-50 border border-purple-200">
-                <span className="text-2xl font-black text-purple-900 block">10%</span>
-                <span className="text-xs font-bold text-purple-800 block mt-1">Proyecto Integrador</span>
-                <p className="text-[11px] text-purple-700/80 mt-1">
-                  Producto interdisciplinar de fase trimestral con rúbrica aplicada.
-                </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCalendarDay(null);
+                      if (calendarMonth === 0) {
+                        setCalendarMonth(11);
+                        setCalendarYear((y) => y - 1);
+                      } else {
+                        setCalendarMonth((m) => m - 1);
+                      }
+                    }}
+                    title="Mes anterior"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-white"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+
+                  <select
+                    aria-label="Seleccionar mes"
+                    value={calendarMonth}
+                    onChange={(e) => {
+                      setCalendarMonth(Number(e.target.value));
+                      setSelectedCalendarDay(null);
+                    }}
+                    className="bg-transparent text-xs font-bold text-slate-800 px-1.5 py-1 focus:outline-none cursor-pointer"
+                  >
+                    {CALENDAR_MONTHS.map((mName, idx) => (
+                      <option key={mName} value={idx}>
+                        {mName}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Seleccionar año"
+                    value={calendarYear}
+                    onChange={(e) => {
+                      setCalendarYear(Number(e.target.value));
+                      setSelectedCalendarDay(null);
+                    }}
+                    className="bg-transparent text-xs font-mono font-bold text-slate-700 px-1 py-1 focus:outline-none cursor-pointer"
+                  >
+                    {[calendarYear - 1, calendarYear, calendarYear + 1].map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCalendarDay(null);
+                      if (calendarMonth === 11) {
+                        setCalendarMonth(0);
+                        setCalendarYear((y) => y + 1);
+                      } else {
+                        setCalendarMonth((m) => m + 1);
+                      }
+                    }}
+                    title="Mes siguiente"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-white"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const now = new Date();
+                    setCalendarYear(now.getFullYear());
+                    setCalendarMonth(now.getMonth());
+                    setSelectedCalendarDay(null);
+                  }}
+                  className="px-3 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl"
+                >
+                  Hoy
+                </button>
+
+                {canManageCalendar && (
+                  <button
+                    type="button"
+                    onClick={() => openEventModal()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Agregar Evento</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Cuadrícula mensual */}
+              <div className="lg:col-span-7 space-y-2">
+                <div className="grid grid-cols-7 gap-1.5 text-center">
+                  {CALENDAR_WEEKDAYS.map((dayName) => (
+                    <div
+                      key={dayName}
+                      className="py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                    >
+                      {dayName}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5">
+                  {calendarGridCells.map((cell, idx) => {
+                    if (!cell) {
+                      return (
+                        <div
+                          key={`empty-${idx}`}
+                          className="h-16 sm:h-20 rounded-xl bg-slate-50/50 border border-transparent"
+                        />
+                      );
+                    }
+
+                    const dayEvents = eventsByDayMap.get(cell.iso) || [];
+                    const isToday = cell.iso === todayIso;
+                    const isSelected = selectedCalendarDay === cell.iso;
+
+                    return (
+                      <button
+                        key={cell.iso}
+                        type="button"
+                        onClick={() =>
+                          setSelectedCalendarDay((prev) =>
+                            prev === cell.iso ? null : cell.iso
+                          )
+                        }
+                        className={`h-16 sm:h-20 p-1.5 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                          isSelected
+                            ? "border-blue-600 bg-blue-50/80 ring-2 ring-blue-500/20"
+                            : dayEvents.length > 0
+                            ? "border-blue-200 bg-blue-50/30 hover:border-blue-400"
+                            : isToday
+                            ? "border-emerald-300 bg-emerald-50/40"
+                            : "border-slate-200 bg-white hover:border-slate-300"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span
+                            className={`text-xs font-bold leading-none ${
+                              isToday
+                                ? "px-1.5 py-0.5 rounded-md bg-emerald-600 text-white"
+                                : isSelected
+                                ? "text-blue-800"
+                                : "text-slate-700"
+                            }`}
+                          >
+                            {cell.day}
+                          </span>
+                          {dayEvents.length > 0 && (
+                            <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-blue-700 text-white leading-none">
+                              {dayEvents.length}
+                            </span>
+                          )}
+                        </div>
+
+                        {dayEvents.length > 0 && (
+                          <div className="space-y-0.5 w-full overflow-hidden">
+                            <p className="text-[10px] font-semibold text-blue-900 truncate">
+                              {dayEvents[0].titulo}
+                            </p>
+                            {dayEvents.length > 1 && (
+                              <span className="text-[9px] font-bold text-blue-600 block">
+                                +{dayEvents.length - 1} más
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-                <span className="text-2xl font-black text-emerald-900 block">20%</span>
-                <span className="text-xs font-bold text-emerald-800 block mt-1">Evaluación Sumativa</span>
-                <p className="text-[11px] text-emerald-700/80 mt-1">
-                  Prueba de base estructurada trimestral de fin de ciclo.
-                </p>
+              {/* Lista detallada de eventos del mes */}
+              <div className="lg:col-span-5 flex flex-col bg-slate-50/70 rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                  <div>
+                    <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
+                      {selectedCalendarDay
+                        ? `Eventos del ${formatEventDateLabel(selectedCalendarDay)}`
+                        : `Eventos de ${CALENDAR_MONTHS[calendarMonth]} ${calendarYear}`}
+                    </h4>
+                    <span className="text-[11px] text-slate-500">
+                      {displayedCalendarEvents.length}{" "}
+                      {displayedCalendarEvents.length === 1
+                        ? "evento programado"
+                        : "eventos programados"}
+                    </span>
+                  </div>
+                  {selectedCalendarDay && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCalendarDay(null)}
+                      className="text-[11px] font-bold text-blue-700 hover:underline"
+                    >
+                      Ver todo el mes
+                    </button>
+                  )}
+                </div>
+
+                {displayedCalendarEvents.length === 0 ? (
+                  <div className="flex-1 flex flex-col items-center justify-center py-10 text-center">
+                    <Calendar className="w-8 h-8 text-slate-300 mb-2" />
+                    <p className="text-xs font-bold text-slate-600">
+                      No hay eventos registrados en este período.
+                    </p>
+                    {canManageCalendar && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openEventModal(selectedCalendarDay || undefined)
+                        }
+                        className="mt-3 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Programar evento</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+                    {displayedCalendarEvents.map((ev) => {
+                      const timeLabel = formatEventTimeLabel(ev.hora_inicio);
+                      const recipientsCount = Array.isArray(ev.destinatarios_ids)
+                        ? ev.destinatarios_ids.length
+                        : 0;
+                      const recipientNames =
+                        ev.tipo_audiencia === "grupo" && recipientsCount > 0
+                          ? teachers
+                              .filter((t) => ev.destinatarios_ids.includes(t.id))
+                              .map((t) => t.nombres_completos)
+                              .join(", ")
+                          : "";
+
+                      return (
+                        <div
+                          key={ev.id}
+                          className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
+                                  <Calendar className="w-3 h-3" />
+                                  {formatEventDateLabel(ev.fecha)}
+                                </span>
+                                {timeLabel && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                                    <Clock className="w-3 h-3" />
+                                    {timeLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <h5 className="text-xs font-extrabold text-slate-900">
+                                {ev.titulo}
+                              </h5>
+                            </div>
+
+                            {canManageCalendar && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeleteConfirm({
+                                    type: "evento",
+                                    id: ev.id,
+                                    name: ev.titulo,
+                                  })
+                                }
+                                title="Eliminar evento"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
+                          {ev.descripcion && (
+                            <p className="text-[11px] text-slate-600 leading-relaxed">
+                              {ev.descripcion}
+                            </p>
+                          )}
+
+                          <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                            {ev.tipo_audiencia === "todos" ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full">
+                                <Globe className="w-3 h-3" />
+                                Todos los docentes
+                              </span>
+                            ) : (
+                              <span
+                                title={recipientNames || undefined}
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/70 px-2 py-0.5 rounded-full"
+                              >
+                                <Users className="w-3 h-3" />
+                                Grupo específico ({recipientsCount}{" "}
+                                {recipientsCount === 1 ? "docente" : "docentes"})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1370,7 +2144,7 @@ export default function AdminSettingsPage() {
                     className="w-full px-3 py-2 text-xs font-mono font-semibold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                   <div className="mt-1 flex items-center justify-between text-[10px]">
-                    <span className="text-slate-400">Para docentes sin correo MinEduc, usar dominio interno.</span>
+                    <span className="text-slate-400">Para docentes sin correo MINEDEC, usar dominio interno.</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1566,6 +2340,114 @@ export default function AdminSettingsPage() {
       )}
 
       {/* ========================================================================= */}
+      {/* MODAL: CREAR / EDITAR ASIGNATURA                                          */}
+      {/* ========================================================================= */}
+      {showSubjectModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-5 h-5 text-blue-700" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  {editingSubject ? "Editar Asignatura" : "Nueva Materia / Asignatura"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={closeSubjectModal}
+                disabled={savingSubject}
+                className="p-1 rounded text-slate-400 hover:text-slate-600 disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSubject} className="p-6 space-y-4">
+              {subjectFormError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{subjectFormError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Nombre de la Materia / Asignatura: *
+                </label>
+                <input
+                  name="nombre"
+                  type="text"
+                  required
+                  value={subjectName}
+                  onChange={(e) => {
+                    setSubjectName(e.target.value);
+                    if (subjectFormError) setSubjectFormError(null);
+                  }}
+                  placeholder="Ej. Matemática, Biología, Lengua y Literatura"
+                  className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Área Académica: *
+                </label>
+                <input
+                  name="area"
+                  type="text"
+                  list="subject-areas-list"
+                  value={subjectArea}
+                  onChange={(e) => setSubjectArea(e.target.value)}
+                  placeholder="Ej. Ciencias Naturales, Matemática, Interdisciplinar"
+                  className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+                <datalist id="subject-areas-list">
+                  <option value="Ciencias Naturales" />
+                  <option value="Lengua y Literatura" />
+                  <option value="Matemática" />
+                  <option value="Estudios Sociales" />
+                  <option value="Educación Cultural y Artística" />
+                  <option value="Educación Física" />
+                  <option value="Lengua Extranjera (Inglés)" />
+                  <option value="Interdisciplinar" />
+                  <option value="Técnica Agropecuaria" />
+                  <option value="Tronco Común" />
+                </datalist>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Selecciona una sugerencia o escribe el área correspondiente (por defecto: Tronco Común).
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={closeSubjectModal}
+                  disabled={savingSubject}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSubject}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm disabled:opacity-50"
+                >
+                  {savingSubject && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {savingSubject
+                      ? "Guardando..."
+                      : editingSubject
+                      ? "Guardar Cambios"
+                      : "Crear Asignatura"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* MODAL: ASIGNAR CARGA DOCENTE                                              */}
       {/* ========================================================================= */}
       {showAssignmentModal && activeTeacherForAssign && (
@@ -1727,6 +2609,236 @@ export default function AdminSettingsPage() {
           student={activeStudentForCard}
           onClose={() => setActiveStudentForCard(null)}
         />
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: AGREGAR EVENTO AL CALENDARIO INSTITUCIONAL                         */}
+      {/* ========================================================================= */}
+      {showEventModal && canManageCalendar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50 shrink-0">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="w-5 h-5 text-blue-700" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  Agregar Evento al Calendario
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={closeEventModal}
+                disabled={savingEvent}
+                className="p-1 rounded text-slate-400 hover:text-slate-600 disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEvent} className="p-6 space-y-4 overflow-y-auto">
+              {eventFormError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{eventFormError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Título del Evento: *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={eventTitle}
+                  onChange={(e) => {
+                    setEventTitle(e.target.value);
+                    if (eventFormError) setEventFormError(null);
+                  }}
+                  placeholder="Ej. Junta de Área Técnica o Entrega de Notas Trimestre 1"
+                  className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Fecha: *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={eventDate}
+                    onChange={(e) => {
+                      setEventDate(e.target.value);
+                      if (eventFormError) setEventFormError(null);
+                    }}
+                    className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Hora de Inicio (opcional):
+                  </label>
+                  <input
+                    type="time"
+                    value={eventTime}
+                    onChange={(e) => setEventTime(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Descripción (opcional):
+                </label>
+                <textarea
+                  rows={2}
+                  value={eventDescription}
+                  onChange={(e) => setEventDescription(e.target.value)}
+                  placeholder="Detalles, lugar o indicaciones para los asistentes..."
+                  className="w-full px-3 py-2 text-xs font-medium rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div className="space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700">
+                  Destinatarios del Evento: *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEventAudience("todos");
+                      if (eventFormError) setEventFormError(null);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      eventAudience === "todos"
+                        ? "border-blue-600 bg-blue-50 ring-2 ring-blue-500/20"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                      <Globe className="w-4 h-4 text-emerald-600" />
+                      <span>Todos los docentes</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Visible de forma general para todo el personal docente.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEventAudience("grupo");
+                      if (eventFormError) setEventFormError(null);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      eventAudience === "grupo"
+                        ? "border-blue-600 bg-blue-50 ring-2 ring-blue-500/20"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                      <Users className="w-4 h-4 text-indigo-600" />
+                      <span>Grupo específico</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Solo los docentes seleccionados verán este evento.
+                    </p>
+                  </button>
+                </div>
+
+                {eventAudience === "grupo" && (
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700">
+                        Seleccionar docentes ({eventRecipientIds.length} seleccionados)
+                      </span>
+                      {eventRecipientIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setEventRecipientIds([])}
+                          className="text-[11px] font-bold text-rose-600 hover:underline"
+                        >
+                          Limpiar selección
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={eventTeacherSearch}
+                        onChange={(e) => setEventTeacherSearch(e.target.value)}
+                        placeholder="Buscar docente por nombre, correo o cargo..."
+                        className="w-full pl-8 pr-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+
+                    <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                      {filteredEventTeachers.length === 0 ? (
+                        <p className="text-[11px] text-slate-500 text-center py-3">
+                          No se encontraron docentes con ese criterio.
+                        </p>
+                      ) : (
+                        filteredEventTeachers.map((t) => {
+                          const checked = eventRecipientIds.includes(t.id);
+                          return (
+                            <label
+                              key={t.id}
+                              className={`flex items-center gap-2.5 p-2 rounded-lg border cursor-pointer transition-colors ${
+                                checked
+                                  ? "bg-blue-50 border-blue-300"
+                                  : "bg-white border-slate-200 hover:bg-slate-50"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleEventRecipient(t.id)}
+                                className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-bold text-slate-800 truncate">
+                                  {t.nombres_completos}
+                                </p>
+                                <p className="text-[10px] text-slate-500 truncate">
+                                  {t.cargo || "Docente"} {t.correo ? `• ${t.correo}` : ""}
+                                </p>
+                              </div>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={closeEventModal}
+                  disabled={savingEvent}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEvent}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm disabled:opacity-50"
+                >
+                  {savingEvent && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{savingEvent ? "Guardando..." : "Guardar Evento"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* ========================================================================= */}

@@ -121,7 +121,7 @@ export function Footer() {
         {/* Bottom Bar */}
         <div className="mt-12 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div>
-            © {new Date().getFullYear()} Escuela de Educación Básica &quot;Pichincha&quot;. Ministerio de Educación del Ecuador.
+            © {new Date().getFullYear()} Escuela de Educación Básica &quot;Pichincha&quot;. Ministerio de Educación, Deporte y Cultura del Ecuador.
           </div>
           <div className="flex items-center gap-1 text-slate-400">
             <span>Al servicio de la niñez rural de Lloa</span>

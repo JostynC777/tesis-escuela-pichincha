@@ -84,7 +84,7 @@ export const SCHOOL_LEVELS: SchoolLevel[] = [
     studentCount: 38,
     icon: "Baby",
     color: "bg-amber-50 text-amber-700 border-amber-200",
-    highlights: ["Rincones de juego-trabajo", "Estimulación temprana del lenguaje", "Motricidad fina y sensorial", "Alimentación escolar MinEduc"],
+    highlights: ["Rincones de juego-trabajo", "Estimulación temprana del lenguaje", "Motricidad fina y sensorial", "Alimentación escolar MINEDEC"],
   },
   {
     id: "lvl-preparatoria",
@@ -150,11 +150,11 @@ export const PARENT_ANNOUNCEMENTS: ParentAnnouncement[] = [
   },
   {
     id: "not-2",
-    title: "Distribución del Programa de Alimentación Escolar (Colación MinEduc)",
+    title: "Distribución del Programa de Alimentación Escolar (Colación MINEDEC)",
     category: "Alimentación",
     targetGrade: "Inicial a 7mo de Básica",
     publishDate: "24 de Octubre, 2026",
-    summary: "Se informa a la comunidad educativa que el día jueves se realizará la entrega de las raciones de leche fortificada y barras de cereales nutritivas correspondientes a la remesa mensual del Ministerio de Educación.",
+    summary: "Se informa a la comunidad educativa que el día jueves se realizará la entrega de las raciones de leche fortificada y barras de cereales nutritivas correspondientes a la remesa mensual del Ministerio de Educación, Deporte y Cultura.",
     issuer: "Comisión de Salud y Nutrición Escolar",
   },
   {

@@ -250,7 +250,7 @@ export default function TeacherGradesDashboardPage() {
       "T3",
       "Promedio Anual",
       "Asistencia %",
-      "Escala MINEDUC",
+      "Escala MINEDEC",
       "Alerta DECE",
     ];
     const rows = students.map((s) => [
@@ -412,11 +412,11 @@ export default function TeacherGradesDashboardPage() {
             <div className="flex items-center gap-2">
               <ClipboardList className="w-5 h-5 text-blue-700" />
               <h3 className="text-lg font-black text-slate-900">
-                Sábana General Anual y Calificaciones por Trimestres (MinEduc)
+                Sábana General Anual y Calificaciones por Trimestres (MINEDEC)
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Notas evaluadas sobre 10 puntos con cálculo automático del promedio anual, escala MINEDUC y Alertas DECE.
+              Notas evaluadas sobre 10 puntos con cálculo automático del promedio anual, escala MINEDEC y Alertas DECE.
             </p>
           </div>
 
@@ -465,7 +465,7 @@ export default function TeacherGradesDashboardPage() {
                 <th className="py-3 px-3 text-center">3er Trimestre</th>
                 <th className="py-3 px-3 text-center">Promedio Anual</th>
                 <th className="py-3 px-3 text-center">Asistencia</th>
-                <th className="py-3 px-3 text-center">Escala MinEduc</th>
+                <th className="py-3 px-3 text-center">Escala MINEDEC</th>
                 <th className="py-3 px-3 text-center">Alerta DECE</th>
                 <th className="py-3 px-3 text-right">Acción</th>
               </tr>

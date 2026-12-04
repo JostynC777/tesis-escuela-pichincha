@@ -15,7 +15,7 @@ export function Navbar() {
           <div className="flex items-center gap-2">
             <span className="font-semibold tracking-wide">República del Ecuador</span>
             <span className="text-blue-300">•</span>
-            <span className="text-blue-200">Ministerio de Educación • Zona 9 • Distrito 17D01</span>
+            <span className="text-blue-200">Ministerio de Educación, Deporte y Cultura • Zona 9 • Distrito 17D01</span>
           </div>
           <div className="flex items-center gap-2 text-blue-200">
             <MapPin className="w-3 h-3 text-amber-400" />

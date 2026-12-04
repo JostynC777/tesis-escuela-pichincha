@@ -40,7 +40,7 @@ export function HeroSection({ stats }: HeroSectionProps) {
             <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
               La <strong>Escuela de Educación Básica &quot;Pichincha&quot;</strong> brinda formación integral y gratuita
               a {totalEstudiantes} estudiantes en {totalCursos} cursos activos (desde Educación Inicial hasta Bachillerato Técnico),
-              con evaluación MINEDUC 70/10/20, asistencia híbrida QR y seguimiento DECE.
+              con evaluación MINEDEC 70/10/20, asistencia híbrida QR y seguimiento DECE.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-2">
@@ -67,7 +67,7 @@ export function HeroSection({ stats }: HeroSectionProps) {
               </div>
               <div className="flex items-center gap-1.5">
                 <Heart className="w-4 h-4 text-rose-600" />
-                <span>Alimentación y Textos MinEduc</span>
+                <span>Alimentación y Textos MINEDEC</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <MapPin className="w-4 h-4 text-blue-600" />
@@ -122,7 +122,7 @@ export function HeroSection({ stats }: HeroSectionProps) {
                     <Award className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="font-bold text-slate-900 block">Evaluación MINEDUC 70/10/20 y DECE:</span>
+                    <span className="font-bold text-slate-900 block">Evaluación MINEDEC 70/10/20 y DECE:</span>
                     <span className="text-slate-600">Asistencia híbrida QR y alertas tempranas DECE</span>
                   </div>
                 </div>
@@ -158,12 +158,12 @@ export function HeroSection({ stats }: HeroSectionProps) {
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm text-center">
             <div className="text-2xl sm:text-3xl font-black text-blue-700">{totalDocentes}</div>
             <div className="text-xs font-bold text-slate-800 mt-1">Docentes Institucionales</div>
-            <div className="text-[11px] text-slate-500">100% gratuidad fiscal MinEduc</div>
+            <div className="text-[11px] text-slate-500">100% gratuidad fiscal MINEDEC</div>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm text-center">
             <div className="text-2xl sm:text-3xl font-black text-amber-600">70 / 10 / 20</div>
-            <div className="text-xs font-bold text-slate-800 mt-1">Evaluación MINEDUC</div>
+            <div className="text-xs font-bold text-slate-800 mt-1">Evaluación MINEDEC</div>
             <div className="text-[11px] text-slate-500">Asistencia QR y seguimiento DECE</div>
           </div>
         </div>

@@ -116,6 +116,12 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       badge: "Trimestral",
     },
     {
+      name: "Alerta de Desempeño (< 7)",
+      href: "/dashboard/teacher/alerta-desempeno",
+      icon: AlertTriangle,
+      badge: "Acta RAT",
+    },
+    {
       name: "Sábana General de Notas",
       href: "/dashboard/teacher",
       icon: UserCheck,
@@ -209,7 +215,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                   Escuela Pichincha
                 </span>
                 <span className="text-[10px] text-blue-700 font-bold uppercase tracking-wider">
-                  Lloa • MinEduc
+                  Lloa • MINEDEC
                 </span>
               </div>
             </Link>

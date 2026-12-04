@@ -44,12 +44,52 @@ export async function findPerfilUsuario(
 export async function getUserCourseScope(): Promise<UserScope> {
   let authUserId = "";
   let email = "";
+  let authMetaRole = "";
+  let authMetaCedula = "";
+  let authMetaName = "";
   try {
     const { data: authData } = await supabase.auth.getUser();
     if (authData?.user?.id) authUserId = authData.user.id;
     if (authData?.user?.email) email = authData.user.email;
+    authMetaRole = String(authData?.user?.user_metadata?.rol || "").trim().toLowerCase();
+    authMetaCedula = String(authData?.user?.user_metadata?.cedula || "").trim();
+    authMetaName = String(authData?.user?.user_metadata?.nombres_completos || "").trim();
   } catch {
     // ignore
+  }
+
+  if (authMetaRole === "estudiante" || authMetaRole === "familia") {
+    return {
+      profileId: authUserId,
+      email,
+      nombresCompletos: authMetaName,
+      rol: "estudiante",
+      cedula: authMetaCedula,
+      isAdmin: false,
+      allowedCourseIds: [],
+    };
+  }
+
+  if (authUserId) {
+    const { data: stByAuth } = await supabase
+      .from("estudiantes")
+      .select("id, cedula, nombres, apellidos, nombres_completos")
+      .eq("auth_user_id", authUserId)
+      .maybeSingle();
+
+    if (stByAuth) {
+      const st: any = stByAuth;
+      return {
+        profileId: authUserId,
+        email,
+        nombresCompletos:
+          st.nombres_completos || `${st.apellidos || ""} ${st.nombres || ""}`.trim(),
+        rol: "estudiante",
+        cedula: st.cedula || authMetaCedula,
+        isAdmin: false,
+        allowedCourseIds: [],
+      };
+    }
   }
 
   if (!email && typeof window !== "undefined") {

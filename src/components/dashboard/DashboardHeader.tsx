@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { findPerfilUsuario } from "@/lib/roleScope";
+import { findPerfilUsuario, getUserCourseScope } from "@/lib/roleScope";
 import { useToast } from "@/components/dashboard/ToastContext";
 import {
   Menu,
@@ -18,6 +18,7 @@ import {
   Send,
   X,
   Loader2,
+  KeyRound,
 } from "lucide-react";
 
 function getInitials(name: string | undefined | null): string {
@@ -33,6 +34,8 @@ interface NotificacionItem {
   id: string;
   remitente_nombre: string;
   destinatario_id: string | null;
+  audiencia?: "docentes" | "estudiantes" | string | null;
+  estudiante_id?: string | null;
   titulo: string;
   mensaje: string;
   leido: boolean;
@@ -42,6 +45,14 @@ interface NotificacionItem {
 interface TeacherOption {
   id: string;
   nombres_completos: string;
+}
+
+interface StudentNotifOption {
+  id: string;
+  nombres: string;
+  apellidos: string;
+  curso_id: string;
+  auth_user_id?: string | null;
 }
 
 interface DashboardHeaderProps {
@@ -75,10 +86,19 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
   const [loadingNotifs, setLoadingNotifs] = useState(false);
   const [showSendForm, setShowSendForm] = useState(false);
   const [teachersList, setTeachersList] = useState<TeacherOption[]>([]);
+  const [studentsList, setStudentsList] = useState<StudentNotifOption[]>([]);
+  const [sendAudience, setSendAudience] = useState<"docentes" | "estudiantes">("docentes");
   const [sendDestId, setSendDestId] = useState<string>("");
+  const [sendStudentId, setSendStudentId] = useState<string>("");
   const [sendTitle, setSendTitle] = useState<string>("");
   const [sendMsg, setSendMsg] = useState<string>("");
   const [isSendingNotif, setIsSendingNotif] = useState(false);
+
+  // Modal cambio de contraseña (para estudiantes/usuarios)
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -116,36 +136,91 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const fetchNotifications = useCallback(async (userId: string) => {
-    if (!userId) return;
-    setLoadingNotifs(true);
-    try {
-      const { data, error } = await (supabase as any)
-        .from("notificaciones")
-        .select("id, remitente_nombre, destinatario_id, titulo, mensaje, leido, created_at")
-        .or(`destinatario_id.eq.${userId},destinatario_id.is.null`)
-        .order("created_at", { ascending: false })
-        .limit(25);
+  const fetchNotifications = useCallback(
+    async (userId: string, roleStr: string) => {
+      if (!userId) return;
+      setLoadingNotifs(true);
+      const rNorm = roleStr.trim().toLowerCase();
+      try {
+        let query = (supabase as any)
+          .from("notificaciones")
+          .select(
+            "id, remitente_nombre, destinatario_id, audiencia, estudiante_id, titulo, mensaje, leido, created_at"
+          )
+          .order("created_at", { ascending: false })
+          .limit(30);
 
-      if (!error && Array.isArray(data)) {
-        setNotifications(data as NotificacionItem[]);
+        if (rNorm === "estudiante" || rNorm === "familia") {
+          query = query
+            .eq("audiencia", "estudiantes")
+            .or(`estudiante_id.eq.${userId},estudiante_id.is.null`);
+        } else if (rNorm === "docente") {
+          query = query
+            .or("audiencia.eq.docentes,audiencia.is.null")
+            .or(`destinatario_id.eq.${userId},destinatario_id.is.null`);
+        }
+
+        const { data, error } = await query;
+        if (!error && Array.isArray(data)) {
+          setNotifications(data as NotificacionItem[]);
+        }
+      } catch {
+        // ignore if table not yet created
+      } finally {
+        setLoadingNotifs(false);
       }
-    } catch {
-      // ignore if table not yet created
-    } finally {
-      setLoadingNotifs(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     async function loadActiveUser() {
       let authUserId = "";
       let email = "";
+      let authMetaRole = "";
+      let authMetaName = "";
       try {
         const { data } = await supabase.auth.getUser();
         if (data?.user?.id) authUserId = data.user.id;
         if (data?.user?.email) email = data.user.email;
+        authMetaRole = String(data?.user?.user_metadata?.rol || "")
+          .trim()
+          .toLowerCase();
+        authMetaName = String(
+          data?.user?.user_metadata?.nombres_completos || ""
+        ).trim();
       } catch {}
+
+      // 1. Verificar si es cuenta de Estudiante/Familia
+      if (authUserId) {
+        const { data: stRow } = await supabase
+          .from("estudiantes")
+          .select("id, cedula, nombres, apellidos, nombres_completos")
+          .eq("auth_user_id", authUserId)
+          .maybeSingle();
+
+        if (
+          stRow ||
+          authMetaRole === "estudiante" ||
+          authMetaRole === "familia"
+        ) {
+          const st: any = stRow;
+          const stName =
+            st?.nombres_completos ||
+            `${st?.apellidos || ""} ${st?.nombres || ""}`.trim() ||
+            authMetaName ||
+            "Estudiante";
+          const stId = st?.id || authUserId;
+          setActiveUser({
+            id: stId,
+            name: stName,
+            role: "ESTUDIANTE",
+            email: email || `${st?.cedula || ""}@estudiantes.pichincha.edu.ec`,
+          });
+          fetchNotifications(stId, "estudiante");
+          return;
+        }
+      }
 
       if (!email && typeof window !== "undefined") {
         email =
@@ -182,17 +257,46 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
               email: profile.correo || "",
             });
             if (uId) {
-              fetchNotifications(uId);
+              fetchNotifications(uId, uRole);
             }
             const rNorm = uRole.trim().toLowerCase();
-            if (rNorm === "admin" || rNorm === "directora" || rNorm === "rectorado") {
-              const { data: tData } = await supabase
-                .from("perfiles_usuarios")
-                .select("id, nombres_completos")
-                .eq("rol", "docente")
-                .eq("activo", true)
-                .order("nombres_completos");
+            if (rNorm === "docente") {
+              setSendAudience("estudiantes");
+            }
+            if (
+              rNorm === "admin" ||
+              rNorm === "directora" ||
+              rNorm === "rectorado" ||
+              rNorm === "dece"
+            ) {
+              const [{ data: tData }, { data: stData }] = await Promise.all([
+                supabase
+                  .from("perfiles_usuarios")
+                  .select("id, nombres_completos")
+                  .eq("rol", "docente")
+                  .eq("activo", true)
+                  .order("nombres_completos"),
+                supabase
+                  .from("estudiantes")
+                  .select("id, nombres, apellidos, curso_id, auth_user_id")
+                  .eq("activo", true)
+                  .order("apellidos"),
+              ]);
               if (tData) setTeachersList(tData as unknown as TeacherOption[]);
+              if (stData) setStudentsList(stData as unknown as StudentNotifOption[]);
+            } else if (rNorm === "docente") {
+              const scope = await getUserCourseScope();
+              if (scope.allowedCourseIds && scope.allowedCourseIds.length > 0) {
+                const { data: stData } = await supabase
+                  .from("estudiantes")
+                  .select("id, nombres, apellidos, curso_id, auth_user_id")
+                  .eq("activo", true)
+                  .in("curso_id", scope.allowedCourseIds)
+                  .order("apellidos");
+                if (stData) setStudentsList(stData as unknown as StudentNotifOption[]);
+              } else {
+                setStudentsList([]);
+              }
             }
           }
         } catch {}
@@ -245,28 +349,73 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     if (!sendTitle.trim() || !sendMsg.trim()) return;
     setIsSendingNotif(true);
     try {
-      const { error } = await (supabase as any).from("notificaciones").insert({
+      const selectedStudentObj =
+        sendAudience === "estudiantes" && sendStudentId
+          ? studentsList.find((s) => s.id === sendStudentId)
+          : null;
+
+      const payload: Record<string, any> = {
         remitente_nombre: activeUser.name,
-        destinatario_id: sendDestId || null,
+        audiencia: sendAudience,
+        destinatario_id:
+          sendAudience === "docentes"
+            ? sendDestId || null
+            : selectedStudentObj?.auth_user_id || null,
+        estudiante_id:
+          sendAudience === "estudiantes" ? sendStudentId || null : null,
         titulo: sendTitle.trim(),
         mensaje: sendMsg.trim(),
         leido: false,
-      });
+      };
+
+      const { error } = await (supabase as any)
+        .from("notificaciones")
+        .insert(payload);
+
       if (!error) {
         setSendTitle("");
         setSendMsg("");
         setSendDestId("");
+        setSendStudentId("");
         setShowSendForm(false);
         showToast("Aviso publicado correctamente", "success");
-        if (activeUser.id) await fetchNotifications(activeUser.id);
+        if (activeUser.id) {
+          await fetchNotifications(activeUser.id, activeUser.role);
+        }
       } else {
-        showToast("No se pudo publicar el aviso", "error");
+        showToast("No se pudo publicar el aviso: " + error.message, "error");
       }
     } catch {
       showToast("Error al enviar notificación", "error");
-    }
-    finally {
+    } finally {
       setIsSendingNotif(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.trim().length < 6) {
+      showToast("La contraseña debe tener al menos 6 caracteres.", "error");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showToast("Las contraseñas no coinciden.", "error");
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword.trim(),
+      });
+      if (error) throw error;
+      showToast("Contraseña actualizada correctamente", "success");
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswordModal(false);
+    } catch (err: any) {
+      showToast(err?.message || "No se pudo cambiar la contraseña.", "error");
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -289,16 +438,19 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
 
   const unreadCount = notifications.filter((n) => !n.leido).length;
   const normalizedRole = activeUser.role.trim().toLowerCase();
+  const isStudent = normalizedRole === "estudiante" || normalizedRole === "familia";
   const isDirective =
     normalizedRole === "admin" ||
     normalizedRole === "directora" ||
     normalizedRole === "rectorado";
+  const canSendNotifications =
+    isDirective || normalizedRole === "docente" || normalizedRole === "dece";
 
   const getPageTitle = () => {
     if (pathname.includes("/admin/students")) return "Gestión de Estudiantes • Nómina & Carnets QR";
     if (pathname.includes("/admin/settings")) return "Administración Institucional • Nómina, Cronograma & Métricas";
     if (pathname === "/dashboard/admin") return "Dashboard de Analítica Directiva • Rectorado Institucional";
-    if (pathname.includes("/teacher/grades")) return "Registro de Calificaciones Trimestrales • Sistema 70/10/20 MINEDUC";
+    if (pathname.includes("/teacher/grades")) return "Registro de Calificaciones Trimestrales • Sistema 70/10/20 MINEDEC";
     if (pathname.includes("/teacher/profile")) return "Perfil Docente • Planificaciones Curriculares & Recursos";
     if (pathname.includes("/teacher/attendance")) return "Módulo de Asistencia Híbrida • QR Dinámico & Respaldo Manual";
     if (pathname.includes("/teacher/planificaciones")) return "Planificaciones Curriculares por Semana";
@@ -313,12 +465,14 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     <header className="sticky top-0 z-30 h-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between">
       {/* Left: Mobile hamburger & title */}
       <div className="flex items-center gap-3">
-        <button
-          onClick={onToggleMobileMenu}
-          className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 md:hidden"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
+        {!isStudent && (
+          <button
+            onClick={onToggleMobileMenu}
+            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 md:hidden"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
 
         <div className="flex flex-col">
           <div className="flex items-center gap-2 text-[11px] text-slate-400 font-bold uppercase tracking-wider">
@@ -373,13 +527,15 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
           </div>
         )}
 
-        {/* Live Clock (sin segundos) */}
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-600">
-          <Clock className="w-3.5 h-3.5 text-blue-700" />
-          <span>{currentTime || "08:15 a. m."}</span>
-          <span className="text-slate-300">|</span>
-          <span className="text-slate-600">{currentDate}</span>
-        </div>
+        {/* Live Clock (oculto para vista exclusiva estudiante) */}
+        {!isStudent && (
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-600">
+            <Clock className="w-3.5 h-3.5 text-blue-700" />
+            <span>{currentTime || "08:15 a. m."}</span>
+            <span className="text-slate-300">|</span>
+            <span className="text-slate-600">{currentDate}</span>
+          </div>
+        )}
 
         {/* Notifications Bell (conectada a public.notificaciones) */}
         <div className="relative" ref={notifRef}>
@@ -413,7 +569,7 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                   </span>
                 </div>
 
-                {isDirective && (
+                {canSendNotifications && (
                   <button
                     onClick={() => setShowSendForm((prev) => !prev)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-bold transition-colors"
@@ -424,23 +580,74 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                 )}
               </div>
 
-              {showSendForm && isDirective && (
+              {showSendForm && canSendNotifications && (
                 <form
                   onSubmit={handleSendNotification}
                   className="my-3 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
                 >
-                  <select
-                    value={sendDestId}
-                    onChange={(e) => setSendDestId(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
-                  >
-                    <option value="">Todos los docentes (Aviso general)</option>
-                    {teachersList.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.nombres_completos}
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      Audiencia:
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSendAudience("docentes");
+                          setSendStudentId("");
+                        }}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all ${
+                          sendAudience === "docentes"
+                            ? "bg-blue-700 text-white border-blue-700"
+                            : "bg-white text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        Docentes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSendAudience("estudiantes");
+                          setSendDestId("");
+                        }}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition-all ${
+                          sendAudience === "estudiantes"
+                            ? "bg-blue-700 text-white border-blue-700"
+                            : "bg-white text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        Estudiantes / Familias
+                      </button>
+                    </div>
+                  </div>
+
+                  {sendAudience === "docentes" ? (
+                    <select
+                      value={sendDestId}
+                      onChange={(e) => setSendDestId(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                    >
+                      <option value="">Todos los docentes (Aviso general)</option>
+                      {teachersList.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.nombres_completos}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      value={sendStudentId}
+                      onChange={(e) => setSendStudentId(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                    >
+                      <option value="">Todos los estudiantes (General)</option>
+                      {studentsList.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.apellidos} {st.nombres}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     type="text"
                     value={sendTitle}
@@ -582,35 +789,51 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                 </span>
               </div>
 
+              {!isStudent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    router.push("/dashboard/teacher/profile");
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition-colors"
+                >
+                  <User className="w-4 h-4 text-blue-600" />
+                  <span>Ver mi perfil</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
                   setShowUserMenu(false);
-                  router.push("/dashboard/teacher/profile");
+                  setShowPasswordModal(true);
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition-colors"
               >
-                <User className="w-4 h-4 text-blue-600" />
-                <span>Ver mi perfil</span>
+                <KeyRound className="w-4 h-4 text-amber-600" />
+                <span>Cambiar contraseña</span>
               </button>
 
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition-colors"
-              >
-                <span className="flex items-center gap-2.5">
-                  {isDark ? (
-                    <Sun className="w-4 h-4 text-amber-500" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-indigo-600" />
-                  )}
-                  <span>{isDark ? "Tema Claro" : "Tema Oscuro"}</span>
-                </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
-                  {isDark ? "Oscuro" : "Claro"}
-                </span>
-              </button>
+              {!isStudent && (
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    {isDark ? (
+                      <Sun className="w-4 h-4 text-amber-500" />
+                    ) : (
+                      <Moon className="w-4 h-4 text-indigo-600" />
+                    )}
+                    <span>{isDark ? "Tema Claro" : "Tema Oscuro"}</span>
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
+                    {isDark ? "Oscuro" : "Claro"}
+                  </span>
+                </button>
+              )}
 
               <div className="my-1 border-t border-slate-100" />
 
@@ -626,6 +849,73 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
           )}
         </div>
       </div>
+
+      {/* Modal: Cambiar Contraseña */}
+      {showPasswordModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-blue-700" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  Cambiar Contraseña
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(false)}
+                className="p-1 rounded text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="p-5 space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Nueva contraseña (mín. 6 caracteres):
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Confirmar contraseña:
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordModal(false)}
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={changingPassword}
+                  className="px-4 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl disabled:opacity-50"
+                >
+                  {changingPassword ? "Guardando..." : "Actualizar"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

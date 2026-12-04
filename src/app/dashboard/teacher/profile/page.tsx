@@ -108,7 +108,7 @@ const DOCUMENTOS_DOCENTE: DocumentoPlanificacion[] = [
   {
     id: "doc-07",
     titulo: "Semana 10 - Mi alimentación saludable",
-    subtitulo: "Frutas, verduras y consumo de la colación escolar MinEduc",
+    subtitulo: "Frutas, verduras y consumo de la colación escolar MINEDEC",
     periodo: "Semana 10",
     categoria: "Planificación Semanal",
     url: "/documentos/semana_10_inicial.pdf",
@@ -493,7 +493,7 @@ export default function TeacherProfilePage() {
                 <span className="text-lg font-black text-emerald-700 block mt-0.5">
                   Aprobado
                 </span>
-                <span className="text-[10px] text-slate-500 block">MinEduc 2026</span>
+                <span className="text-[10px] text-slate-500 block">MINEDEC 2026</span>
               </div>
             </div>
 

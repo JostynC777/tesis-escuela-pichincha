@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     "Lloa",
     "Educación Básica",
     "Ecuador",
-    "MinEduc",
+    "MINEDEC",
     "Gestión Escolar",
   ],
 };
