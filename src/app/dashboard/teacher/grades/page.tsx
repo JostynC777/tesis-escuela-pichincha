@@ -40,6 +40,7 @@ interface StudentGradeRow {
   sumativa: number;
   promedio: number;
   estado: "APROBADO" | "SUPLETORIO" | "REPROBADO";
+  hasSavedGrade: boolean;
 }
 
 function calculatePromedio(formativa: number, proyecto: number, sumativa: number): number {
@@ -176,6 +177,7 @@ export default function TeacherGradesPage() {
           sumativa: s,
           promedio: prom,
           estado: getEstadoGrade(prom),
+          hasSavedGrade: Boolean(g),
         };
       });
 
@@ -248,6 +250,9 @@ export default function TeacherGradesPage() {
 
       if (error) throw error;
 
+      setStudents((prev) =>
+        prev.map((st) => ({ ...st, hasSavedGrade: true }))
+      );
       setSavedSuccess(true);
       setHasUnsavedChanges(false);
       setTimeout(() => setSavedSuccess(false), 3500);
@@ -332,7 +337,7 @@ export default function TeacherGradesPage() {
   }, [students]);
 
   const atRiskStudents = useMemo(
-    () => students.filter((s) => s.promedio < 7.0),
+    () => students.filter((s) => s.hasSavedGrade && s.promedio < 7.0),
     [students]
   );
 

@@ -110,6 +110,7 @@ export default function AdminExecutiveDashboardPage() {
   const [attendances, setAttendances] = useState<Asistencia[]>([]);
   const [grades, setGrades] = useState<Calificacion[]>([]);
   const [plans, setPlans] = useState<Planificacion[]>([]);
+  const [deceAlertsCount, setDeceAlertsCount] = useState<number>(0);
 
   // Estado para la sección de Inspección Directiva
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
@@ -122,7 +123,7 @@ export default function AdminExecutiveDashboardPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [stRes, cRes, uRes, sRes, dacRes, aRes, gRes, pRes] = await Promise.all([
+      const [stRes, cRes, uRes, sRes, dacRes, aRes, gRes, pRes, deceRes] = await Promise.all([
         supabase.from("estudiantes").select("*, curso:cursos(nombre, nivel)").order("apellidos"),
         supabase.from("cursos").select("*, tutor:perfiles_usuarios(nombres_completos, correo)").order("orden"),
         supabase.from("perfiles_usuarios").select("*").order("nombres_completos"),
@@ -131,6 +132,7 @@ export default function AdminExecutiveDashboardPage() {
         supabase.from("asistencias").select("*, estudiante:estudiantes(nombres_completos, cedula, curso_id)"),
         supabase.from("calificaciones").select("*, estudiante:estudiantes(nombres_completos, cedula, curso_id), asignatura:asignaturas(nombre)"),
         supabase.from("planificaciones").select("*, docente:perfiles_usuarios!docente_id(nombres_completos, correo), curso:cursos(nombre), asignatura:asignaturas(nombre)"),
+        (supabase as any).from("alertas_dece").select("id", { count: "exact", head: true }),
       ]);
 
       if (stRes.data) setStudents(stRes.data as unknown as Estudiante[]);
@@ -154,6 +156,7 @@ export default function AdminExecutiveDashboardPage() {
       if (aRes.data) setAttendances(aRes.data as unknown as Asistencia[]);
       if (gRes.data) setGrades(gRes.data as unknown as Calificacion[]);
       if (pRes.data) setPlans(pRes.data as unknown as Planificacion[]);
+      if (!deceRes.error) setDeceAlertsCount(deceRes.count || 0);
     } catch (err) {
       console.error("Error al cargar datos ejecutivos de Supabase:", err);
     } finally {
@@ -185,27 +188,30 @@ export default function AdminExecutiveDashboardPage() {
   const totalMatriculados = students.length;
 
   const alertasDeceTotal = useMemo(() => {
-    return students.filter((s) => s.alerta_dece === "critico" || s.alerta_dece === "moderado").length;
-  }, [students]);
+    const flaggedStudents = students.filter(
+      (s) => s.alerta_dece === "critico" || s.alerta_dece === "moderado"
+    ).length;
+    return Math.max(deceAlertsCount, flaggedStudents);
+  }, [deceAlertsCount, students]);
 
   const asistenciaStats = useMemo(() => {
     const totalRecords = attendances.length;
     if (totalRecords === 0) {
       return {
-        porcentajeGlobal: 92,
-        presentes: 159,
-        qrPorcentaje: 65,
-        manualPorcentaje: 35,
-        qrCount: 103,
-        manualCount: 56,
+        porcentajeGlobal: 0,
+        presentes: 0,
+        qrPorcentaje: 0,
+        manualPorcentaje: 0,
+        qrCount: 0,
+        manualCount: 0,
       };
     }
     const presentes = attendances.filter((a) => a.estado === "PRESENTE").length;
     const porcentajeGlobal = Math.round((presentes / totalRecords) * 100);
     const qrCount = attendances.filter((a) => a.metodo === "QR" || a.metodo === "QR_AUTOMATICO").length;
     const manualCount = attendances.filter((a) => a.metodo === "MANUAL" || a.metodo === "MANUAL_DOCENTE").length;
-    const qrPorcentaje = Math.round((qrCount / totalRecords) * 100) || 60;
-    const manualPorcentaje = 100 - qrPorcentaje;
+    const qrPorcentaje = Math.round((qrCount / totalRecords) * 100);
+    const manualPorcentaje = Math.round((manualCount / totalRecords) * 100);
 
     return {
       porcentajeGlobal,
@@ -220,10 +226,11 @@ export default function AdminExecutiveDashboardPage() {
   const rendimientoStats = useMemo(() => {
     if (grades.length === 0) {
       return {
-        promedioInstitucional: 8.24,
-        aprobados: 85,
-        supletorios: 12,
-        reprobados: 3,
+        promedioInstitucional: 0,
+        aprobados: 0,
+        supletorios: 0,
+        reprobados: 0,
+        tieneNotas: false,
       };
     }
     const sum = grades.reduce((acc, g) => acc + (Number(g.promedio_trimestral) || 0), 0);
@@ -237,13 +244,17 @@ export default function AdminExecutiveDashboardPage() {
       aprobados,
       supletorios,
       reprobados,
+      tieneNotas: true,
     };
   }, [grades]);
 
   const planificacionesStats = useMemo(() => {
-    const totalTeachers = teachers.filter((t) => t.rol.toLowerCase().includes("docente")).length || 15;
+    const totalTeachers = teachers.filter((t) => t.rol.toLowerCase().includes("docente")).length;
     const subidas = plans.length;
-    const porcentajeCumplimiento = Math.min(100, Math.round((subidas / (totalTeachers * 2)) * 100)) || 88;
+    const porcentajeCumplimiento =
+      totalTeachers > 0 && subidas > 0
+        ? Math.min(100, Math.round((subidas / (totalTeachers * 2)) * 100))
+        : 0;
     return {
       subidas,
       porcentajeCumplimiento,
@@ -259,10 +270,10 @@ export default function AdminExecutiveDashboardPage() {
       const coursePlans = plans.filter((p) => p.curso_id === c.id);
 
       const presentCount = courseAttendances.filter((a) => a.estado === "PRESENTE").length;
-      const attRate = courseAttendances.length > 0 ? Math.round((presentCount / courseAttendances.length) * 100) : 94;
+      const attRate = courseAttendances.length > 0 ? Math.round((presentCount / courseAttendances.length) * 100) : 0;
 
       const gradeSum = courseGrades.reduce((acc, g) => acc + (Number(g.promedio_trimestral) || 0), 0);
-      const gradeAvg = courseGrades.length > 0 ? Number((gradeSum / courseGrades.length).toFixed(2)) : 8.15;
+      const gradeAvg = courseGrades.length > 0 ? Number((gradeSum / courseGrades.length).toFixed(2)) : 0;
 
       const deceCount = courseStudents.filter((s) => s.alerta_dece === "critico" || s.alerta_dece === "moderado").length;
 
@@ -290,9 +301,12 @@ export default function AdminExecutiveDashboardPage() {
       const cursosAsignados = Array.from(new Set(teacherAssigns.map((a) => a.curso?.nombre).filter(Boolean))) as string[];
       const materiasAsignadas = Array.from(new Set(teacherAssigns.map((a) => a.asignatura?.nombre).filter(Boolean))) as string[];
       const teacherPlans = plans.filter((p) => p.docente_id === t.id);
-      const totalHoras = teacherAssigns.reduce((acc, a) => acc + (a.horas_semanales || 2), 0);
+      const totalHoras = teacherAssigns.reduce((acc, a) => acc + (a.horas_semanales || 0), 0);
 
-      const cumplimiento = teacherAssigns.length > 0 ? Math.min(100, Math.round((teacherPlans.length / (teacherAssigns.length * 1.5)) * 100)) : 100;
+      const cumplimiento =
+        teacherAssigns.length > 0 && teacherPlans.length > 0
+          ? Math.min(100, Math.round((teacherPlans.length / (teacherAssigns.length * 1.5)) * 100))
+          : 0;
 
       return {
         id: t.id,
@@ -302,21 +316,42 @@ export default function AdminExecutiveDashboardPage() {
         titulo_academico: t.titulo_academico,
         cursosAsignados,
         materiasAsignadas,
-        cumplimientoPlanificacion: cumplimiento || 85,
-        totalHoras: totalHoras || 20,
+        cumplimientoPlanificacion: cumplimiento,
+        totalHoras,
       };
     });
   }, [teachers, assignments, plans]);
 
-  // Datos para gráficos de Recharts
+  // Datos reales para gráficos de Recharts
   const performanceBySubnivelData = useMemo(() => {
-    return [
-      { subnivel: "Básica Elemental (2°-4°)", t1Promedio: 8.35, t2Proyeccion: 8.6, meta: 8.0 },
-      { subnivel: "Básica Media (5°-7°)", t1Promedio: 8.18, t2Proyeccion: 8.45, meta: 8.0 },
-      { subnivel: "Básica Superior (8°-10°)", t1Promedio: 7.92, t2Proyeccion: 8.2, meta: 8.0 },
-      { subnivel: "Bachillerato Técnico (1°-3°)", t1Promedio: 8.52, t2Proyeccion: 8.8, meta: 8.0 },
+    const subniveles = [
+      { label: "Básica Elemental", match: "elemental" },
+      { label: "Básica Media", match: "media" },
+      { label: "Básica Superior", match: "superior" },
+      { label: "Bachillerato Técnico", match: "bachillerato" },
     ];
-  }, []);
+    return subniveles.map((sub) => {
+      const courseIds = courses
+        .filter((c) => String(c.nivel || "").toLowerCase().includes(sub.match))
+        .map((c) => c.id);
+      const subGrades = grades.filter((g) => courseIds.includes(g.curso_id));
+      const avg =
+        subGrades.length > 0
+          ? Number(
+              (
+                subGrades.reduce((acc, g) => acc + (Number(g.promedio_trimestral) || 0), 0) /
+                subGrades.length
+              ).toFixed(2)
+            )
+          : 0;
+      return {
+        subnivel: sub.label,
+        t1Promedio: avg,
+        t2Proyeccion: avg,
+        meta: 7.0,
+      };
+    });
+  }, [courses, grades]);
 
   const attendancePieData = useMemo(() => {
     return [
@@ -334,13 +369,31 @@ export default function AdminExecutiveDashboardPage() {
   }, [asistenciaStats]);
 
   const trafficLightData = useMemo(() => {
-    return [
-      { grado: "5.º EGB", aprobados: 15, supletorios: 2, reprobados: 0, promedio: 8.45 },
-      { grado: "8.º EGB", aprobados: 14, supletorios: 3, reprobados: 1, promedio: 7.85 },
-      { grado: "10.º EGB", aprobados: 11, supletorios: 2, reprobados: 0, promedio: 8.05 },
-      { grado: "1.º BT", aprobados: 15, supletorios: 2, reprobados: 0, promedio: 8.62 },
-    ];
-  }, []);
+    return courses.slice(0, 6).map((c) => {
+      const cGrades = grades.filter((g) => g.curso_id === c.id);
+      const aprobados = cGrades.filter((g) => Number(g.promedio_trimestral || 0) >= 7.0).length;
+      const supletorios = cGrades.filter(
+        (g) => Number(g.promedio_trimestral || 0) >= 4.0 && Number(g.promedio_trimestral || 0) < 7.0
+      ).length;
+      const reprobados = cGrades.filter((g) => Number(g.promedio_trimestral || 0) < 4.0).length;
+      const promedio =
+        cGrades.length > 0
+          ? Number(
+              (
+                cGrades.reduce((acc, g) => acc + Number(g.promedio_trimestral || 0), 0) /
+                cGrades.length
+              ).toFixed(2)
+            )
+          : 0;
+      return {
+        grado: c.nombre,
+        aprobados,
+        supletorios,
+        reprobados,
+        promedio,
+      };
+    });
+  }, [courses, grades]);
 
   // --------------------------------------------------------------------------
   // ESTUDIANTES Y REGISTROS DEL CURSO EN INSPECCIÓN
@@ -541,13 +594,15 @@ export default function AdminExecutiveDashboardPage() {
           </span>
           <div className="flex items-baseline gap-1 mt-1">
             <h2 className="text-2xl font-black text-slate-900">
-              {loading ? "..." : rendimientoStats.promedioInstitucional}
+              {loading ? "..." : rendimientoStats.promedioInstitucional.toFixed(2)}
             </h2>
             <span className="text-[11px] font-semibold text-slate-400">/ 10</span>
           </div>
           <p className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
             <span>Escala MINEDEC</span>
-            <span className="font-bold text-indigo-700">AAR Alcanza</span>
+            <span className="font-bold text-indigo-700">
+              {rendimientoStats.tieneNotas ? "Con registros" : "Sin notas registradas"}
+            </span>
           </p>
         </div>
 
@@ -800,75 +855,84 @@ export default function AdminExecutiveDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredInspectionStudents.map((st, index) => {
-                        const att = inspectionAttendances.find((a) => a.estudiante_id === st.id);
-                        const estado = att?.estado || "PRESENTE";
-                        const metodo = att?.metodo || (index % 3 === 0 ? "MANUAL" : "QR");
-                        const origen = att?.dispositivo_origen || (metodo === "QR" ? "com.jcumbajin.sgapichincha" : "web");
-                        const hora = att?.hora || "07:15:00";
+                      {inspectionAttendances.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="p-8 text-center text-xs font-bold text-slate-500">
+                            Sin registros de asistencia para esta fecha.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredInspectionStudents.map((st, index) => {
+                          const att = inspectionAttendances.find((a) => a.estudiante_id === st.id);
+                          if (!att) return null;
+                          const estado = att.estado;
+                          const metodo = att.metodo;
+                          const origen = att.dispositivo_origen || "web";
+                          const hora = att.hora || "—";
 
-                        return (
-                          <tr key={st.id} className="hover:bg-slate-50/70 transition-colors">
-                            <td className="p-3.5 font-bold text-slate-400">{index + 1}</td>
-                            <td className="p-3.5">
-                              <span className="font-bold text-slate-900 block">
-                                {st.apellidos} {st.nombres}
-                              </span>
-                              <span className="text-[11px] text-slate-400">{st.codigo_qr}</span>
-                            </td>
-                            <td className="p-3.5 font-mono text-slate-600">{st.cedula}</td>
-                            <td className="p-3.5">
-                              {estado === "PRESENTE" && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold text-[11px]">
-                                  <Check className="w-3 h-3" />
-                                  Presente
+                          return (
+                            <tr key={st.id} className="hover:bg-slate-50/70 transition-colors">
+                              <td className="p-3.5 font-bold text-slate-400">{index + 1}</td>
+                              <td className="p-3.5">
+                                <span className="font-bold text-slate-900 block">
+                                  {st.apellidos} {st.nombres}
                                 </span>
-                              )}
-                              {estado === "AUSENTE" && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-extrabold text-[11px]">
-                                  <ShieldAlert className="w-3 h-3" />
-                                  Ausente
-                                </span>
-                              )}
-                              {estado === "ATRASO" && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-extrabold text-[11px]">
-                                  <Clock className="w-3 h-3" />
-                                  Atraso
-                                </span>
-                              )}
-                              {estado === "JUSTIFICADO" && (
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-extrabold text-[11px]">
-                                  <FileText className="w-3 h-3" />
-                                  Justificado
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-3.5">
-                              {metodo === "QR" || metodo === "QR_AUTOMATICO" ? (
-                                <span className="inline-flex items-center gap-1 text-blue-700 font-bold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
-                                  <QrCode className="w-3.5 h-3.5" />
-                                  <span>QR Dinámico</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-amber-700 font-bold bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                                  <span>Manual Docente</span>
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-3.5">
-                              {origen.includes("sgapichincha") ? (
-                                <span className="inline-flex items-center gap-1 text-emerald-800 font-mono text-[11px] bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                                  <Smartphone className="w-3 h-3 text-emerald-600" />
-                                  Android App
-                                </span>
-                              ) : (
-                                <span className="text-slate-400 font-mono text-[11px]">Plataforma Web</span>
-                              )}
-                            </td>
-                            <td className="p-3.5 font-mono text-slate-500">{hora}</td>
-                          </tr>
-                        );
-                      })}
+                                <span className="text-[11px] text-slate-400">{st.codigo_qr}</span>
+                              </td>
+                              <td className="p-3.5 font-mono text-slate-600">{st.cedula}</td>
+                              <td className="p-3.5">
+                                {estado === "PRESENTE" && (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold text-[11px]">
+                                    <Check className="w-3 h-3" />
+                                    Presente
+                                  </span>
+                                )}
+                                {estado === "AUSENTE" && (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-extrabold text-[11px]">
+                                    <ShieldAlert className="w-3 h-3" />
+                                    Ausente
+                                  </span>
+                                )}
+                                {estado === "ATRASO" && (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-extrabold text-[11px]">
+                                    <Clock className="w-3 h-3" />
+                                    Atraso
+                                  </span>
+                                )}
+                                {estado === "JUSTIFICADO" && (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-extrabold text-[11px]">
+                                    <FileText className="w-3 h-3" />
+                                    Justificado
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-3.5">
+                                {metodo === "QR" || metodo === "QR_AUTOMATICO" ? (
+                                  <span className="inline-flex items-center gap-1 text-blue-700 font-bold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
+                                    <QrCode className="w-3.5 h-3.5" />
+                                    <span>QR Dinámico</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-amber-700 font-bold bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                                    <span>Manual Docente</span>
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-3.5">
+                                {origen.includes("sgapichincha") ? (
+                                  <span className="inline-flex items-center gap-1 text-emerald-800 font-mono text-[11px] bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                    <Smartphone className="w-3 h-3 text-emerald-600" />
+                                    Android App
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400 font-mono text-[11px]">Plataforma Web</span>
+                                )}
+                              </td>
+                              <td className="p-3.5 font-mono text-slate-500">{hora}</td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>

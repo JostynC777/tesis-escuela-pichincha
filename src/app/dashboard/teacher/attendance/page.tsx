@@ -162,7 +162,7 @@ export default function HybridAttendancePage() {
           estado: existingAtt ? (existingAtt.estado as EstadoAsistencia) : "AUSENTE",
           metodo: existingAtt ? (existingAtt.metodo as MetodoAsistencia) : "MANUAL",
           hora: existingAtt?.hora ? String(existingAtt.hora).slice(0, 8) : null,
-          dispositivo: existingAtt?.dispositivo_origen || "Web",
+          dispositivo: existingAtt?.dispositivo_origen || (existingAtt ? "Web" : "—"),
         };
       });
 
@@ -384,11 +384,12 @@ export default function HybridAttendancePage() {
 
   // Métricas
   const total = studentsState.length;
-  const presentes = studentsState.filter((s) => s.estado === "PRESENTE").length;
-  const atrasos = studentsState.filter((s) => s.estado === "ATRASO").length;
-  const ausentes = studentsState.filter((s) => s.estado === "AUSENTE").length;
-  const qrCount = studentsState.filter((s) => s.metodo === "QR" && s.estado !== "AUSENTE").length;
-  const tasaAsistencia = total > 0 ? Math.round(((presentes + atrasos) / total) * 100) : 0;
+  const recordedCount = studentsState.filter((s) => Boolean(s.asistencia_id)).length;
+  const presentes = studentsState.filter((s) => s.asistencia_id && s.estado === "PRESENTE").length;
+  const atrasos = studentsState.filter((s) => s.asistencia_id && s.estado === "ATRASO").length;
+  const ausentes = studentsState.filter((s) => s.asistencia_id && s.estado === "AUSENTE").length;
+  const qrCount = studentsState.filter((s) => s.asistencia_id && s.metodo === "QR" && s.estado !== "AUSENTE").length;
+  const tasaAsistencia = recordedCount > 0 ? Math.round(((presentes + atrasos) / total) * 100) : 0;
 
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
@@ -615,7 +616,13 @@ export default function HybridAttendancePage() {
             <p className="text-xs font-bold text-slate-700">No hay estudiantes en este curso</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {recordedCount === 0 && (
+              <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                Sin registros de asistencia para esta fecha. Escanea un QR o marca la asistencia manual para comenzar.
+              </div>
+            )}
+            <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
@@ -649,30 +656,38 @@ export default function HybridAttendancePage() {
                       {st.codigo_qr}
                     </td>
                     <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-black uppercase ${
-                          st.estado === "PRESENTE"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : st.estado === "ATRASO"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-rose-100 text-rose-800"
-                        }`}
-                      >
+                      {!st.asistencia_id ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase bg-slate-100 text-slate-500">
+                          Sin registro
+                        </span>
+                      ) : (
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-black uppercase ${
                             st.estado === "PRESENTE"
-                              ? "bg-emerald-600"
+                              ? "bg-emerald-100 text-emerald-800"
                               : st.estado === "ATRASO"
-                              ? "bg-amber-600"
-                              : "bg-rose-600"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-rose-100 text-rose-800"
                           }`}
-                        />
-                        {st.estado}
-                      </span>
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              st.estado === "PRESENTE"
+                                ? "bg-emerald-600"
+                                : st.estado === "ATRASO"
+                                ? "bg-amber-600"
+                                : "bg-rose-600"
+                            }`}
+                          />
+                          {st.estado}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <span className="text-[10px] font-semibold text-slate-600">
-                        {st.metodo === "QR" ? (
+                        {!st.asistencia_id ? (
+                          "—"
+                        ) : st.metodo === "QR" ? (
                           <span className="text-blue-700 font-bold flex items-center gap-1">
                             <QrCode className="w-3 h-3" /> QR Móvil
                           </span>
@@ -726,6 +741,7 @@ export default function HybridAttendancePage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>
