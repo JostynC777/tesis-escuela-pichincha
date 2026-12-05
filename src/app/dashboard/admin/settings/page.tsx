@@ -63,6 +63,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Globe,
+  Copy,
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
@@ -642,6 +643,17 @@ export default function AdminSettingsPage() {
       showToast("Error: " + friendly, "error");
     } finally {
       setSavingEvent(false);
+    }
+  };
+
+  const handleCopyStudentAccess = async (cedula: string) => {
+    const cleanCedula = String(cedula || "").trim();
+    const text = `Usuario: ${cleanCedula} | Contraseña inicial: ${cleanCedula}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`Acceso copiado: ${text}`, "success");
+    } catch {
+      showToast("No se pudo copiar al portapapeles.", "error");
     }
   };
 
@@ -1305,6 +1317,7 @@ export default function AdminSettingsPage() {
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
                     <th className="py-3 px-4">Estudiante</th>
                     <th className="py-3 px-4">Cédula</th>
+                    <th className="py-3 px-4">Clave Inicial</th>
                     <th className="py-3 px-4">Curso</th>
                     <th className="py-3 px-4">Acceso Portal</th>
                     <th className="py-3 px-4">Código QR</th>
@@ -1330,6 +1343,28 @@ export default function AdminSettingsPage() {
                             {st.apellidos} {st.nombres}
                           </td>
                           <td className="py-3 px-4 font-mono text-slate-700">{st.cedula}</td>
+                          <td className="py-3 px-4">
+                            {hasAuth ? (
+                              <div className="inline-flex items-center gap-2">
+                                <span className="font-mono font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                                  {st.cedula}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyStudentAccess(st.cedula)}
+                                  title="Copiar usuario y contraseña inicial"
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-bold"
+                                >
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copiar acceso</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                Pendiente
+                              </span>
+                            )}
+                          </td>
                           <td className="py-3 px-4">
                             <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 font-bold text-[11px]">
                               {st.curso?.nombre || "Sin curso"}
