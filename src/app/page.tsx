@@ -20,16 +20,43 @@ import {
   ExternalLink,
   Users,
   ChevronDown,
+  Copy,
+  Check,
 } from "lucide-react";
 
-const SHOW_QUICK_ACCESS = false;
+const SHOW_QUICK_ACCESS = true;
 
 const QUICK_ACCESS_ACCOUNTS: {
   rol: string;
   nombre: string;
   email: string;
   password: string;
-}[] = [];
+}[] = [
+  { rol: "Admin", nombre: "Jostyn Cumbajin", email: "admin@pichincha.edu.ec", password: "Pichincha2026*" },
+  { rol: "Directora", nombre: "Leticia Maribel Herrera Herrera", email: "leticia.herrera@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (Inicial 1)", nombre: "Maria Laura Simbana Valdez", email: "laura.simbana@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (Inicial 2)", nombre: "Lizeth Alejandra Endara Gomez", email: "lizeth.endara@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (1.º EGB)", nombre: "Silvia Jeanneth Caza Dias", email: "silvia.caza@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (2.º EGB)", nombre: "Myriam Adriana Salcan Herrera", email: "myriam.salcan@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (3.º EGB)", nombre: "Hilda Gabriela Najera Molina", email: "hilda.najera@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (4.º EGB)", nombre: "Milton Andres Valencia Mejia", email: "miltona.valencia@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (5.º EGB)", nombre: "Virna Elizabeth Montalvo Mendoza", email: "virna.montalvo@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (6.º EGB)", nombre: "Ivone Jaqueline Pilco Fernandez", email: "ivone.pilco@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (7.º EGB)", nombre: "Rene Washington Rivadeneira Sanchez", email: "rene.rivadeneira@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (Lengua y Lit.)", nombre: "Roberto Agustin Briceno Mena", email: "agustin.briceno@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (Matemática)", nombre: "Monica Padilla", email: "monicaa.padilla@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (CCNN / Bio / Quím)", nombre: "Mery Elizabeth Chicaiza Defas", email: "merye.chicaiza@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (E. Sociales)", nombre: "Sandra Piedad Gallardo Taipe", email: "sandra.gallardo@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (Inglés)", nombre: "Morayma Aracely Aldas Salinas", email: "morayma.aldas@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (Ed. Física)", nombre: "Danilo Vladimir Escobar Gavilanes", email: "danilo.escobar@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente (Agropecuaria BT)", nombre: "Manuel Esteban Bolanos Paspuel", email: "manuel.bolanos@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente Técnico", nombre: "CARLOS EDUARDO ABRIL ARBOLEDA", email: "carlos@edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente EGB", nombre: "Ely Jhanina Freire Gaibor", email: "ely.freire@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente EGB", nombre: "Fredy Adrian Soria Proano", email: "fredy.soria@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente EGB", nombre: "Milton Cerruto Urquizo", email: "milton.cerruto@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente EGB", nombre: "Paulina del Rosario Gordon Piedra", email: "paulina.gordon@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+  { rol: "Docente EGB", nombre: "Victor Hugo Castillo", email: "hugo.castillov@docentes.educacion.edu.ec", password: "Pichincha2026*" },
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -47,7 +74,23 @@ export default function LoginPage() {
   } | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
   const [showQuickAccess, setShowQuickAccess] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
   const [schoolImageFailed, setSchoolImageFailed] = useState(false);
+
+  const handleCopyCredentials = async (
+    e: React.MouseEvent,
+    accEmail: string,
+    accPassword: string
+  ) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(`${accEmail} | ${accPassword}`);
+      setCopiedEmail(accEmail);
+      setTimeout(() => setCopiedEmail(null), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const handleSelectQuickAccount = (accountEmail: string, accountPassword: string) => {
     setEmail(accountEmail);
@@ -72,15 +115,73 @@ export default function LoginPage() {
 
     try {
       const rawIdentifier = email.trim();
-      const cleanEmail = rawIdentifier.includes("@")
+      let cleanEmail = rawIdentifier.includes("@")
         ? rawIdentifier.toLowerCase()
         : `${rawIdentifier}@estudiantes.pichincha.edu.ec`.toLowerCase();
 
       // 1. Intentar autenticación con Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      let { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password: password,
       });
+
+      // 1.5 Respaldo de dominios institucionales (@docentes.educacion.edu.ec <-> @uepichincha.edu.ec y prefijo en perfiles_usuarios)
+      if (authError && rawIdentifier.includes("@")) {
+        const atIdx = cleanEmail.indexOf("@");
+        const prefix = cleanEmail.slice(0, atIdx);
+        const domain = cleanEmail.slice(atIdx);
+        const tried = new Set<string>([cleanEmail]);
+
+        const altDomains: string[] = [];
+        if (domain === "@docentes.educacion.edu.ec") {
+          altDomains.push("@uepichincha.edu.ec");
+        } else if (domain === "@uepichincha.edu.ec") {
+          altDomains.push("@docentes.educacion.edu.ec");
+        } else {
+          altDomains.push("@docentes.educacion.edu.ec", "@uepichincha.edu.ec");
+        }
+
+        for (const altDom of altDomains) {
+          const altEmail = `${prefix}${altDom}`;
+          if (tried.has(altEmail)) continue;
+          tried.add(altEmail);
+          const retry = await supabase.auth.signInWithPassword({
+            email: altEmail,
+            password: password,
+          });
+          if (!retry.error && retry.data?.user) {
+            authData = retry.data;
+            authError = null;
+            cleanEmail = altEmail;
+            break;
+          }
+        }
+
+        // Último respaldo: buscar correo exacto en perfiles_usuarios por prefijo
+        if (authError && prefix) {
+          const { data: profByPrefix } = await supabase
+            .from("perfiles_usuarios")
+            .select("correo")
+            .ilike("correo", `${prefix}@%`)
+            .limit(1)
+            .maybeSingle();
+
+          const dbEmail = String((profByPrefix as any)?.correo || "")
+            .trim()
+            .toLowerCase();
+          if (dbEmail && !tried.has(dbEmail)) {
+            const retryDb = await supabase.auth.signInWithPassword({
+              email: dbEmail,
+              password: password,
+            });
+            if (!retryDb.error && retryDb.data?.user) {
+              authData = retryDb.data;
+              authError = null;
+              cleanEmail = dbEmail;
+            }
+          }
+        }
+      }
 
       // 2. Detectar mismatch: usuario existe en perfiles_usuarios pero NO en Supabase Auth
       if (authError) {
@@ -630,7 +731,7 @@ export default function LoginPage() {
               >
                 <span className="inline-flex items-center gap-2">
                   <Users className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Cuentas de prueba — Acceso Rápido (Modo Pruebas)</span>
+                  <span>Cuentas Registradas — Acceso Rápido</span>
                 </span>
                 <ChevronDown
                   className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
@@ -642,7 +743,7 @@ export default function LoginPage() {
               {showQuickAccess && (
                 <div className="mt-2.5 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm space-y-1.5">
                   <div className="flex items-center justify-between px-2 py-1 text-[11px] text-slate-500">
-                    <span>Haz clic en una cuenta para rellenar el formulario</span>
+                    <span>Clic para autocompletar o copiar credenciales</span>
                     <span className="font-mono font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">
                       Pichincha2026*
                     </span>
@@ -651,12 +752,20 @@ export default function LoginPage() {
                   <div className="max-h-60 overflow-y-auto space-y-1 pr-0.5">
                     {QUICK_ACCESS_ACCOUNTS.map((acc) => {
                       const isSelected = email.trim().toLowerCase() === acc.email.toLowerCase();
+                      const isCopied = copiedEmail === acc.email;
                       return (
-                        <button
+                        <div
                           key={acc.email}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => handleSelectQuickAccount(acc.email, acc.password)}
-                          className={`w-full text-left px-3 py-2 rounded-xl border transition-all active:scale-[0.99] ${
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handleSelectQuickAccount(acc.email, acc.password);
+                            }
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-xl border transition-all cursor-pointer ${
                             isSelected
                               ? "border-blue-600 bg-blue-50/70"
                               : "border-slate-100 hover:border-slate-300 hover:bg-slate-50"
@@ -666,17 +775,34 @@ export default function LoginPage() {
                             <span className="text-[11px] font-bold text-slate-800 truncate">
                               {acc.rol} — {acc.nombre}
                             </span>
-                            {isSelected && (
-                              <span className="text-[10px] font-bold text-blue-700 shrink-0">
-                                Listo
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isSelected && (
+                                <span className="text-[10px] font-bold text-blue-700">
+                                  Listo
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) =>
+                                  handleCopyCredentials(e, acc.email, acc.password)
+                                }
+                                title="Copiar correo y contraseña"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-700 text-[10px] font-bold"
+                              >
+                                {isCopied ? (
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                <span>{isCopied ? "Copiado" : "Copiar"}</span>
+                              </button>
+                            </div>
                           </div>
                           <div className="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-500 font-mono">
                             <span className="truncate">{acc.email}</span>
                             <span className="shrink-0 text-slate-400">{acc.password}</span>
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>

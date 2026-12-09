@@ -36,6 +36,18 @@ export async function findPerfilUsuario(
       .ilike("correo", cleanEmail)
       .maybeSingle();
     if (byEmail) return byEmail as unknown as PerfilUsuario;
+
+    const atIdx = cleanEmail.indexOf("@");
+    if (atIdx > 0) {
+      const prefix = cleanEmail.slice(0, atIdx);
+      const { data: byPrefix } = await supabase
+        .from("perfiles_usuarios")
+        .select("*")
+        .ilike("correo", `${prefix}@%`)
+        .limit(1)
+        .maybeSingle();
+      if (byPrefix) return byPrefix as unknown as PerfilUsuario;
+    }
   }
 
   return null;
