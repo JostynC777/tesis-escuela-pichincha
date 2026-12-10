@@ -397,7 +397,7 @@ export default function TeacherGradesPage() {
           <button
             onClick={fetchGradesData}
             disabled={loading}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 shadow-sm transition-all flex items-center gap-1.5"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl text-xs font-bold border bg-white text-slate-700 border-slate-300 hover:bg-slate-50 shadow-sm transition-all flex items-center gap-1.5"
             title="Recargar desde Supabase"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -407,7 +407,7 @@ export default function TeacherGradesPage() {
           <button
             onClick={handleDownloadCSV}
             disabled={students.length === 0}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
             <span>Descargar Acta</span>
@@ -417,7 +417,7 @@ export default function TeacherGradesPage() {
             type="button"
             onClick={() => openActaForStudent(atRiskStudents[0] || students[0])}
             disabled={students.length === 0}
-            className="px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
             <span>Alerta de Desempeño (&lt; 7)</span>

@@ -449,7 +449,7 @@ export default function HybridAttendancePage() {
           <button
             onClick={handleMarkAllPresent}
             disabled={isSaving || total === 0}
-            className="px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
           >
             <UserCheck className="w-4 h-4" />
             <span>Marcar Todos Presentes</span>
@@ -457,7 +457,7 @@ export default function HybridAttendancePage() {
 
           <button
             onClick={() => fetchAttendanceData(selectedCourseId)}
-            className="p-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition-colors"
+            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition-colors"
             title="Refrescar nómina"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />

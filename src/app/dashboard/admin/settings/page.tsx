@@ -64,6 +64,7 @@ import {
   ChevronRight,
   Globe,
   Copy,
+  History,
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
@@ -72,7 +73,7 @@ export default function AdminSettingsPage() {
   const [userRole, setUserRole] = useState<string>("docente");
   const [currentProfileId, setCurrentProfileId] = useState<string>("");
   const [activeTab, setActiveTab] = useState<
-    "docentes" | "estudiantes" | "dece" | "cursos" | "asignaturas" | "evaluacion"
+    "docentes" | "estudiantes" | "dece" | "cursos" | "asignaturas" | "evaluacion" | "auditoria"
   >("docentes");
 
   // Datos principales
@@ -83,6 +84,10 @@ export default function AdminSettingsPage() {
   const [students, setStudents] = useState<Estudiante[]>([]);
   const [deceAlerts, setDeceAlerts] = useState<any[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarioEvento[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditLoading, setAuditLoading] = useState<boolean>(false);
+  const [auditTableFilter, setAuditTableFilter] = useState<string>("ALL");
+  const [auditTeacherFilter, setAuditTeacherFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState<boolean>(true);
 
   // Calendario Institucional por mes
@@ -152,6 +157,36 @@ export default function AdminSettingsPage() {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
+
+  const fetchAuditLogs = async () => {
+    setAuditLoading(true);
+    try {
+      const { data, error } = await (supabase as any)
+        .from("historial_auditoria")
+        .select("*")
+        .order("creado_en", { ascending: false })
+        .limit(200);
+
+      if (!error && Array.isArray(data)) {
+        setAuditLogs(data);
+      } else {
+        setAuditLogs([]);
+      }
+    } catch {
+      setAuditLogs([]);
+    } finally {
+      setAuditLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      activeTab === "auditoria" &&
+      (userRole === "admin" || userRole === "directora")
+    ) {
+      fetchAuditLogs();
+    }
+  }, [activeTab, userRole]);
 
   // Cargar datos desde Supabase
   const fetchData = async () => {
@@ -1033,6 +1068,20 @@ export default function AdminSettingsPage() {
           <CalendarDays className="w-4 h-4" />
           <span>Cronograma</span>
         </button>
+
+        {(userRole === "admin" || userRole === "directora") && (
+          <button
+            onClick={() => setActiveTab("auditoria")}
+            className={`flex-1 min-w-[150px] py-2.5 px-3 rounded-lg font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${
+              activeTab === "auditoria"
+                ? "bg-blue-700 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+            }`}
+          >
+            <History className="w-4 h-4" />
+            <span>Historial de Auditoría</span>
+          </button>
+        )}
       </div>
 
       {/* ========================================================================= */}
@@ -2101,6 +2150,205 @@ export default function AdminSettingsPage() {
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* PESTAÑA 5: HISTORIAL DE AUDITORÍA (SOLO ADMIN Y DIRECTORA)                */}
+      {/* ========================================================================= */}
+      {activeTab === "auditoria" &&
+        (userRole === "admin" || userRole === "directora") && (
+          <div className="space-y-4">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-blue-50 text-blue-700">
+                  <History className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Historial de Auditoría (Últimos 200 registros)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Trazabilidad de cambios en calificaciones, asistencias y alertas DECE.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={auditTableFilter}
+                  onChange={(e) => setAuditTableFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="ALL">Todas las tablas</option>
+                  <option value="calificaciones">calificaciones</option>
+                  <option value="asistencias">asistencias</option>
+                  <option value="alertas_dece">alertas_dece</option>
+                </select>
+
+                <select
+                  value={auditTeacherFilter}
+                  onChange={(e) => setAuditTeacherFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 max-w-[240px]"
+                >
+                  <option value="ALL">Todos los docentes / usuarios</option>
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.nombres_completos}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={fetchAuditLogs}
+                  disabled={auditLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${auditLoading ? "animate-spin" : ""}`} />
+                  <span>Actualizar</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              {auditLoading ? (
+                <div className="p-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-700" />
+                  <span>Consultando historial_auditoria...</span>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                        <th className="py-3 px-4">Fecha y Hora</th>
+                        <th className="py-3 px-4">Docente / Usuario</th>
+                        <th className="py-3 px-4 text-center">Acción</th>
+                        <th className="py-3 px-4">Tabla Afectada</th>
+                        <th className="py-3 px-4">Comparación (Anterior vs Nuevo)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(() => {
+                        const filtered = auditLogs.filter((row) => {
+                          const tableName = String(
+                            row.tabla_afectada || row.tabla || ""
+                          ).toLowerCase();
+                          const okTable =
+                            auditTableFilter === "ALL" ||
+                            tableName === auditTableFilter;
+
+                          const actorId = String(
+                            row.usuario_id || row.docente_id || ""
+                          );
+                          const okTeacher =
+                            auditTeacherFilter === "ALL" ||
+                            actorId === auditTeacherFilter;
+
+                          return okTable && okTeacher;
+                        });
+
+                        if (filtered.length === 0) {
+                          return (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                className="py-10 px-4 text-center text-xs text-slate-500"
+                              >
+                                Sin registros de auditoría para los filtros seleccionados.
+                              </td>
+                            </tr>
+                          );
+                        }
+
+                        const formatSnapshot = (obj: any) => {
+                          if (!obj || typeof obj !== "object") return "—";
+                          const entries = Object.entries(obj).filter(
+                            ([k]) =>
+                              ![
+                                "id",
+                                "created_at",
+                                "updated_at",
+                                "acta_datos",
+                              ].includes(k)
+                          );
+                          if (entries.length === 0) return "—";
+                          return entries
+                            .slice(0, 6)
+                            .map(([k, v]) => `${k}: ${v === null ? "null" : String(v)}`)
+                            .join(" • ");
+                        };
+
+                        return filtered.map((row) => {
+                          const timestamp = row.creado_en || row.created_at;
+                          const actorId = row.usuario_id || row.docente_id;
+                          const matchedTeacher = teachers.find((t) => t.id === actorId);
+                          const actorLabel =
+                            row.usuario_nombre ||
+                            row.usuario_correo ||
+                            matchedTeacher?.nombres_completos ||
+                            actorId ||
+                            "Sistema";
+                          const action = String(row.accion || "UPDATE").toUpperCase();
+                          const tableName = row.tabla_afectada || row.tabla || "—";
+
+                          return (
+                            <tr key={row.id} className="hover:bg-slate-50 align-top">
+                              <td className="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                {timestamp
+                                  ? new Date(timestamp).toLocaleString("es-EC")
+                                  : "—"}
+                              </td>
+                              <td className="py-3 px-4 font-bold text-slate-900">
+                                {actorLabel}
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                    action === "INSERT"
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : action === "DELETE"
+                                      ? "bg-rose-100 text-rose-800"
+                                      : "bg-amber-100 text-amber-800"
+                                  }`}
+                                >
+                                  {action}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 font-mono text-[11px] text-blue-800 font-bold">
+                                {tableName}
+                              </td>
+                              <td className="py-3 px-4 text-[11px] space-y-1 max-w-md">
+                                {row.datos_anteriores && (
+                                  <div className="px-2 py-1 rounded bg-rose-50/70 border border-rose-200/70 text-rose-900">
+                                    <span className="font-bold">Anterior: </span>
+                                    <span className="font-mono">
+                                      {formatSnapshot(row.datos_anteriores)}
+                                    </span>
+                                  </div>
+                                )}
+                                {row.datos_nuevos && (
+                                  <div className="px-2 py-1 rounded bg-emerald-50/70 border border-emerald-200/70 text-emerald-900">
+                                    <span className="font-bold">Nuevo: </span>
+                                    <span className="font-mono">
+                                      {formatSnapshot(row.datos_nuevos)}
+                                    </span>
+                                  </div>
+                                )}
+                                {!row.datos_anteriores && !row.datos_nuevos && (
+                                  <span className="text-slate-400">Sin detalle</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        });
+                      })()}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
       {/* ========================================================================= */}
       {/* MODAL: CREAR / EDITAR DOCENTE Y CREDENCIALES                              */}

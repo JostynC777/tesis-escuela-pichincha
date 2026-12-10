@@ -468,7 +468,8 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
         {!isStudent && (
           <button
             onClick={onToggleMobileMenu}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 md:hidden"
+            aria-label="Abrir menú"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 md:hidden"
           >
             <Menu className="w-5 h-5" />
           </button>

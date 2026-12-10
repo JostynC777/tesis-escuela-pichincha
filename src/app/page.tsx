@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -76,6 +76,15 @@ export default function LoginPage() {
   const [showQuickAccess, setShowQuickAccess] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
   const [schoolImageFailed, setSchoolImageFailed] = useState(false);
+  const [inactivityNotice, setInactivityNotice] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reason = new URLSearchParams(window.location.search).get("reason");
+    if (reason === "inactivity") {
+      setInactivityNotice(true);
+    }
+  }, []);
 
   const handleCopyCredentials = async (
     e: React.MouseEvent,
@@ -565,6 +574,16 @@ export default function LoginPage() {
               Ingrese sus credenciales institucionales para acceder a su panel de gestión académica.
             </p>
           </div>
+
+          {/* Aviso de cierre automático por inactividad */}
+          {inactivityNotice && (
+            <div className="mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex items-start gap-2.5 text-xs font-semibold shadow-sm">
+              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                Tu sesión se cerró automáticamente por 10 minutos de inactividad para proteger la información institucional. Inicia sesión nuevamente.
+              </span>
+            </div>
+          )}
 
           {/* Formulario Principal */}
           <form onSubmit={handleSubmit} className="space-y-5">
