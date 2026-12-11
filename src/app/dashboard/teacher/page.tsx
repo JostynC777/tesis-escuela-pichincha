@@ -21,6 +21,8 @@ import {
   QrCode,
   BookOpen,
   Loader2,
+  KeyRound,
+  X,
 } from "lucide-react";
 
 export default function TeacherGradesDashboardPage() {
@@ -29,6 +31,13 @@ export default function TeacherGradesDashboardPage() {
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const [docenteId, setDocenteId] = useState<string>("");
+  const [userRole, setUserRole] = useState<string>("");
+
+  const [showPasswordModal, setShowPasswordModal] = useState<boolean>(false);
+  const [newPassword, setNewPassword] = useState<string>("");
+  const [confirmPassword, setConfirmPassword] = useState<string>("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [savingPassword, setSavingPassword] = useState<boolean>(false);
 
   const [students, setStudents] = useState<StudentGradeRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -84,6 +93,7 @@ export default function TeacherGradesDashboardPage() {
         if (scope.profileId) {
           setDocenteId(scope.profileId);
         }
+        setUserRole(String(scope.rol || "").trim().toLowerCase());
       } catch (err) {
         console.error("Error cargando catalogos:", err);
         setLoading(false);
@@ -300,12 +310,68 @@ export default function TeacherGradesDashboardPage() {
     return Math.round(sum / students.length);
   }, [students]);
 
+  const handleTeacherPasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (userRole !== "docente") return;
+    setPasswordError(null);
+
+    if (newPassword.length < 6) {
+      setPasswordError("La nueva contraseña debe tener al menos 6 caracteres.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Las contraseñas no coinciden.");
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (error) throw error;
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswordModal(false);
+      showToast("Contraseña actualizada correctamente.");
+    } catch (err: any) {
+      setPasswordError(
+        err?.message || "No se pudo actualizar la contraseña."
+      );
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   return (
     <div className="space-y-8 animate-fadeIn">
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-emerald-700 text-white shadow-xl flex items-center gap-3 animate-fadeIn">
           <CheckCircle2 className="w-5 h-5 text-emerald-200" />
           <span className="text-xs font-bold">{toastMessage}</span>
+        </div>
+      )}
+
+      {userRole === "docente" && (
+        <div className="bg-blue-50/80 border border-blue-200 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-blue-950 font-semibold">
+            <KeyRound className="w-4 h-4 text-blue-700 shrink-0" />
+            <span>
+              Por seguridad institucional, puedes actualizar tu contraseña personal cuando lo desees.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setNewPassword("");
+              setConfirmPassword("");
+              setPasswordError(null);
+              setShowPasswordModal(true);
+            }}
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shrink-0 shadow-sm"
+          >
+            Actualizar contraseña
+          </button>
         </div>
       )}
 
@@ -588,6 +654,79 @@ export default function TeacherGradesDashboardPage() {
         onClose={() => setIsModalOpen(false)}
         onSave={handleSaveGrade}
       />
+
+      {userRole === "docente" && showPasswordModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-blue-700" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  Actualizar contraseña
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(false)}
+                disabled={savingPassword}
+                className="p-1 rounded text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleTeacherPasswordUpdate} className="p-5 space-y-3.5">
+              {passwordError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                  {passwordError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Nueva contraseña
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Confirmar nueva contraseña
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordModal(false)}
+                  disabled={savingPassword}
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPassword}
+                  className="px-4 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl disabled:opacity-50"
+                >
+                  {savingPassword ? "Actualizando..." : "Guardar contraseña"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
