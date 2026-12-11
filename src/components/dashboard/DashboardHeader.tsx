@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario, getUserCourseScope } from "@/lib/roleScope";
 import { useToast } from "@/components/dashboard/ToastContext";
+import { translateSupabaseError } from "@/lib/errorMessages";
 import {
   Menu,
   Bell,
@@ -353,7 +354,14 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
 
   const handleSendNotification = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sendTitle.trim() || !sendMsg.trim()) return;
+    if (!sendTitle.trim()) {
+      showToast("El campo Título del aviso es obligatorio.", "error");
+      return;
+    }
+    if (!sendMsg.trim()) {
+      showToast("El campo Mensaje del aviso es obligatorio.", "error");
+      return;
+    }
     setIsSendingNotif(true);
     try {
       const selectedStudentObj =
@@ -390,10 +398,13 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
           await fetchNotifications(activeUser.id, activeUser.role);
         }
       } else {
-        showToast("No se pudo publicar el aviso: " + error.message, "error");
+        showToast(
+          translateSupabaseError(error, "No se pudo publicar el aviso."),
+          "error"
+        );
       }
-    } catch {
-      showToast("Error al enviar notificación", "error");
+    } catch (err) {
+      showToast(translateSupabaseError(err, "Error al enviar notificación."), "error");
     } finally {
       setIsSendingNotif(false);
     }

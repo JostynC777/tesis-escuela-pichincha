@@ -4,6 +4,11 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import * as XLSX from "xlsx";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
+import { translateSupabaseError } from "@/lib/errorMessages";
+import {
+  isValidCedulaDigits,
+  sanitizeDigitsOnly,
+} from "@/lib/formValidation";
 import { Curso, Estudiante, PerfilUsuario, NivelAlertaDECE } from "@/types/database.types";
 import { StudentIdCardModal, BatchCarnetPrintView } from "@/components/dashboard/StudentIdCard";
 import {
@@ -75,6 +80,7 @@ export default function StudentManagementPage() {
   const [importTargetCourse, setImportTargetCourse] = useState<string>("");
   const [importStats, setImportStats] = useState<{ total: number; validos: number; invalidos: number } | null>(null);
   const [isSubmittingImport, setIsSubmittingImport] = useState<boolean>(false);
+  const [isSavingStudent, setIsSavingStudent] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Notificaciones Toast
@@ -405,11 +411,11 @@ export default function StudentManagementPage() {
     showToast("Plantilla descargada correctamente", "success");
   };
 
-  // Manejo de guardado individual (creacion o edicion)
   const handleSaveStudent = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSavingStudent) return;
     const formData = new FormData(e.currentTarget);
-    const cedula = String(formData.get("cedula") || "").trim();
+    const cedula = sanitizeDigitsOnly(String(formData.get("cedula") || "").trim(), 10);
     const nombres = String(formData.get("nombres") || "").trim();
     const apellidos = String(formData.get("apellidos") || "").trim();
     const curso_id = String(formData.get("curso_id") || "").trim();
@@ -424,10 +430,15 @@ export default function StudentManagementPage() {
       return;
     }
 
+    if (!isValidCedulaDigits(cedula)) {
+      showToast("La cédula debe tener entre 9 y 10 dígitos numéricos", "error");
+      return;
+    }
+
+    setIsSavingStudent(true);
     try {
       const codigo_qr = `PICH-${cedula}`;
       if (studentToEdit) {
-        // Actualizar
         const { error } = await (supabase.from("estudiantes") as any)
           .update({
             cedula,
@@ -447,7 +458,6 @@ export default function StudentManagementPage() {
         if (error) throw error;
         showToast("Estudiante actualizado correctamente", "success");
       } else {
-        // Crear
         const { error } = await (supabase.from("estudiantes") as any).insert([
           {
             cedula,
@@ -464,15 +474,19 @@ export default function StudentManagementPage() {
         ]);
 
         if (error) throw error;
-        showToast("Estudiante matriculado con exito", "success");
+        showToast("Estudiante matriculado con éxito", "success");
       }
 
       setShowStudentModal(false);
       setStudentToEdit(null);
       await fetchData();
     } catch (err: any) {
-      console.error("Error al guardar estudiante:", err);
-      showToast("Error al guardar: " + (err.message || "Conflicto con cedula duplicada"), "error");
+      showToast(
+        translateSupabaseError(err, "Error al guardar los datos del estudiante."),
+        "error"
+      );
+    } finally {
+      setIsSavingStudent(false);
     }
   };
 
@@ -1161,8 +1175,13 @@ export default function StudentManagementPage() {
                   <input
                     name="cedula"
                     type="text"
+                    inputMode="numeric"
+                    maxLength={10}
                     required
                     defaultValue={studentToEdit?.cedula || ""}
+                    onInput={(e) => {
+                      e.currentTarget.value = sanitizeDigitsOnly(e.currentTarget.value, 10);
+                    }}
                     placeholder="Ej. 1750995308"
                     className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
@@ -1300,9 +1319,14 @@ export default function StudentManagementPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm"
+                  disabled={isSavingStudent}
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#103B8C] hover:bg-[#0D2F70] rounded-xl shadow-sm disabled:opacity-50"
                 >
-                  {studentToEdit ? "Guardar Cambios" : "Guardar Estudiante"}
+                  {isSavingStudent
+                    ? "Guardando..."
+                    : studentToEdit
+                    ? "Guardar Cambios"
+                    : "Guardar Estudiante"}
                 </button>
               </div>
             </form>

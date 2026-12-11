@@ -2,7 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import { formatGrade, getMinEducGradeScale } from "@/lib/utils";
-import { X, Save, Calculator } from "lucide-react";
+import {
+  normalizeGradeInput,
+  parseValidatedGrade,
+  safeFiniteNumber,
+} from "@/lib/formValidation";
+import { X, Save, Calculator, AlertTriangle } from "lucide-react";
 
 export interface StudentGradeRecord {
   id: string;
@@ -35,28 +40,49 @@ export function GradeEditorModal({
   onClose,
   onSave,
 }: GradeEditorModalProps) {
-  const [t1, setT1] = useState<number>(0);
-  const [t2, setT2] = useState<number>(0);
-  const [t3, setT3] = useState<number>(0);
+  const [t1Raw, setT1Raw] = useState<string>("");
+  const [t2Raw, setT2Raw] = useState<string>("");
+  const [t3Raw, setT3Raw] = useState<string>("");
   const [motivo, setMotivo] = useState<string>("");
+  const [saving, setSaving] = useState<boolean>(false);
 
   useEffect(() => {
     if (student) {
-      setT1(student.trimestre1);
-      setT2(student.trimestre2);
-      setT3(student.trimestre3);
+      const v1 = safeFiniteNumber(student.trimestre1, 0);
+      const v2 = safeFiniteNumber(student.trimestre2, 0);
+      const v3 = safeFiniteNumber(student.trimestre3, 0);
+      setT1Raw(v1 > 0 ? String(v1) : "");
+      setT2Raw(v2 > 0 ? String(v2) : "");
+      setT3Raw(v3 > 0 ? String(v3) : "");
       setMotivo(student.motivoAlerta || "");
+      setSaving(false);
     }
   }, [student]);
 
   if (!isOpen || !student) return null;
 
-  // MinEduc calculation: Average of the three trimesters over 10 points
-  const calculatedPromedio = Number(((t1 + t2 + t3) / 3).toFixed(2));
+  const p1 = parseValidatedGrade(t1Raw);
+  const p2 = parseValidatedGrade(t2Raw);
+  const p3 = parseValidatedGrade(t3Raw);
+  const hasInvalid = !p1.valid || !p2.valid || !p3.valid;
+
+  const n1 = p1.value ?? 0;
+  const n2 = p2.value ?? 0;
+  const n3 = p3.value ?? 0;
+  const rawAvg = Number(((n1 + n2 + n3) / 3).toFixed(2));
+  const calculatedPromedio = Number.isFinite(rawAvg) ? rawAvg : 0;
   const scale = getMinEducGradeScale(calculatedPromedio);
+
+  const handleKeyDownBlock = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (["e", "E", "+", "-", " "].includes(e.key)) {
+      e.preventDefault();
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (hasInvalid || saving) return;
+    setSaving(true);
 
     const alertaRiesgo: "normal" | "moderado" | "critico" =
       calculatedPromedio < 6.0
@@ -67,14 +93,15 @@ export function GradeEditorModal({
 
     onSave({
       ...student,
-      trimestre1: Number(t1),
-      trimestre2: Number(t2),
-      trimestre3: Number(t3),
+      trimestre1: Number(n1.toFixed(2)),
+      trimestre2: Number(n2.toFixed(2)),
+      trimestre3: Number(n3.toFixed(2)),
       promedioAnual: calculatedPromedio,
       escalaMinEduc: scale.code,
       alertaRiesgo,
-      motivoAlerta: motivo,
+      motivoAlerta: motivo.trim(),
     });
+    setSaving(false);
     onClose();
   };
 
@@ -111,14 +138,17 @@ export function GradeEditorModal({
                 1er Trimestre
               </label>
               <input
-                type="number"
-                step="0.01"
-                min="0"
-                max="10"
-                value={t1}
-                onChange={(e) => setT1(Math.min(10, Math.max(0, parseFloat(e.target.value) || 0)))}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 font-mono text-center text-sm font-bold text-slate-900 focus:border-blue-600 focus:bg-white outline-none"
-                required
+                type="text"
+                inputMode="decimal"
+                value={t1Raw}
+                placeholder="0.00"
+                onKeyDown={handleKeyDownBlock}
+                onChange={(e) => setT1Raw(normalizeGradeInput(e.target.value))}
+                className={`w-full px-3 py-2 rounded-xl font-mono text-center text-sm font-bold outline-none ${
+                  !p1.valid
+                    ? "bg-[#FEF2F2] border-2 border-[#B91C1C] text-[#B91C1C]"
+                    : "bg-slate-50 border border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white"
+                }`}
               />
               <span className="text-[10px] text-slate-400 text-center block mt-1">Sobre 10 pts</span>
             </div>
@@ -128,14 +158,17 @@ export function GradeEditorModal({
                 2do Trimestre
               </label>
               <input
-                type="number"
-                step="0.01"
-                min="0"
-                max="10"
-                value={t2}
-                onChange={(e) => setT2(Math.min(10, Math.max(0, parseFloat(e.target.value) || 0)))}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 font-mono text-center text-sm font-bold text-slate-900 focus:border-blue-600 focus:bg-white outline-none"
-                required
+                type="text"
+                inputMode="decimal"
+                value={t2Raw}
+                placeholder="0.00"
+                onKeyDown={handleKeyDownBlock}
+                onChange={(e) => setT2Raw(normalizeGradeInput(e.target.value))}
+                className={`w-full px-3 py-2 rounded-xl font-mono text-center text-sm font-bold outline-none ${
+                  !p2.valid
+                    ? "bg-[#FEF2F2] border-2 border-[#B91C1C] text-[#B91C1C]"
+                    : "bg-slate-50 border border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white"
+                }`}
               />
               <span className="text-[10px] text-slate-400 text-center block mt-1">Sobre 10 pts</span>
             </div>
@@ -145,18 +178,28 @@ export function GradeEditorModal({
                 3er Trimestre
               </label>
               <input
-                type="number"
-                step="0.01"
-                min="0"
-                max="10"
-                value={t3}
-                onChange={(e) => setT3(Math.min(10, Math.max(0, parseFloat(e.target.value) || 0)))}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 font-mono text-center text-sm font-bold text-slate-900 focus:border-blue-600 focus:bg-white outline-none"
-                required
+                type="text"
+                inputMode="decimal"
+                value={t3Raw}
+                placeholder="0.00"
+                onKeyDown={handleKeyDownBlock}
+                onChange={(e) => setT3Raw(normalizeGradeInput(e.target.value))}
+                className={`w-full px-3 py-2 rounded-xl font-mono text-center text-sm font-bold outline-none ${
+                  !p3.valid
+                    ? "bg-[#FEF2F2] border-2 border-[#B91C1C] text-[#B91C1C]"
+                    : "bg-slate-50 border border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white"
+                }`}
               />
               <span className="text-[10px] text-slate-400 text-center block mt-1">Sobre 10 pts</span>
             </div>
           </div>
+
+          {hasInvalid && (
+            <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-xs font-bold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>La nota debe ser un número entre 0.00 y 10.00</span>
+            </div>
+          )}
 
           {/* Real-time calculated Promedio Anual */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">
@@ -211,10 +254,11 @@ export function GradeEditorModal({
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow flex items-center gap-1.5"
+              disabled={hasInvalid || saving}
+              className="px-5 py-2.5 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold shadow flex items-center gap-1.5 disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              <span>Guardar Calificaciones Trimestrales</span>
+              <span>{saving ? "Guardando..." : "Guardar Calificaciones Trimestrales"}</span>
             </button>
           </div>
         </form>

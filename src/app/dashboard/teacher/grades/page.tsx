@@ -10,6 +10,13 @@ import {
   BajoDesempenoActaPanel,
 } from "@/components/dashboard/BajoDesempenoActaPanel";
 import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
+import { translateSupabaseError } from "@/lib/errorMessages";
+import {
+  calculateSafeWeightedAverage,
+  normalizeGradeInput,
+  parseValidatedGrade,
+  safeFiniteNumber,
+} from "@/lib/formValidation";
 import {
   ClipboardList,
   CheckCircle2,
@@ -36,19 +43,27 @@ interface StudentGradeRow {
   studentCode: string;
   studentName: string;
   cedula: string;
-  formativa: number;
-  proyecto: number;
-  sumativa: number;
+  formativa: number | null;
+  proyecto: number | null;
+  sumativa: number | null;
+  formativaRaw: string;
+  proyectoRaw: string;
+  sumativaRaw: string;
+  formativaError: boolean;
+  proyectoError: boolean;
+  sumativaError: boolean;
   promedio: number;
   estado: "APROBADO" | "SUPLETORIO" | "REPROBADO";
   hasSavedGrade: boolean;
 }
 
-function calculatePromedio(formativa: number, proyecto: number, sumativa: number): number {
-  const f = isNaN(formativa) ? 0 : Math.min(10, Math.max(0, formativa));
-  const p = isNaN(proyecto) ? 0 : Math.min(10, Math.max(0, proyecto));
-  const s = isNaN(sumativa) ? 0 : Math.min(10, Math.max(0, sumativa));
-  return Number((f * 0.7 + p * 0.1 + s * 0.2).toFixed(2));
+function calculatePromedio(
+  formativa: number | null,
+  proyecto: number | null,
+  sumativa: number | null
+): number {
+  const res = calculateSafeWeightedAverage(formativa, proyecto, sumativa);
+  return res === null ? 0 : res;
 }
 
 function getEstadoGrade(promedio: number): "APROBADO" | "SUPLETORIO" | "REPROBADO" {
@@ -164,9 +179,18 @@ export default function TeacherGradesPage() {
 
       const rows: StudentGradeRow[] = (studentsData || []).map((st: any) => {
         const g = gradeMap.get(st.id);
-        const f = g ? Number(g.nota_formativa) : 0;
-        const p = g ? Number(g.nota_proyecto) : 0;
-        const s = g ? Number(g.nota_sumativa) : 0;
+        const f =
+          g && g.nota_formativa !== null && g.nota_formativa !== undefined
+            ? safeFiniteNumber(g.nota_formativa, 0)
+            : null;
+        const p =
+          g && g.nota_proyecto !== null && g.nota_proyecto !== undefined
+            ? safeFiniteNumber(g.nota_proyecto, 0)
+            : null;
+        const s =
+          g && g.nota_sumativa !== null && g.nota_sumativa !== undefined
+            ? safeFiniteNumber(g.nota_sumativa, 0)
+            : null;
         const prom = calculatePromedio(f, p, s);
         return {
           id: st.id,
@@ -176,6 +200,12 @@ export default function TeacherGradesPage() {
           formativa: f,
           proyecto: p,
           sumativa: s,
+          formativaRaw: f !== null && f !== 0 ? String(f) : f === 0 && g ? "0" : "",
+          proyectoRaw: p !== null && p !== 0 ? String(p) : p === 0 && g ? "0" : "",
+          sumativaRaw: s !== null && s !== 0 ? String(s) : s === 0 && g ? "0" : "",
+          formativaError: false,
+          proyectoError: false,
+          sumativaError: false,
           promedio: prom,
           estado: getEstadoGrade(prom),
           hasSavedGrade: Boolean(g),
@@ -185,7 +215,9 @@ export default function TeacherGradesPage() {
       setStudents(rows);
       setHasUnsavedChanges(false);
     } catch (err: any) {
-      setErrorMsg(err?.message || "Error al cargar calificaciones desde Supabase.");
+      setErrorMsg(
+        translateSupabaseError(err, "Error al cargar calificaciones desde Supabase.")
+      );
     } finally {
       setLoading(false);
     }
@@ -195,19 +227,41 @@ export default function TeacherGradesPage() {
     fetchGradesData();
   }, [fetchGradesData]);
 
+  const handleGradeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (["e", "E", "+", "-", " "].includes(e.key)) {
+      e.preventDefault();
+    }
+  };
+
   const handleGradeChange = (
     studentId: string,
     field: "formativa" | "proyecto" | "sumativa",
-    rawValue: string
+    inputVal: string
   ) => {
-    const parsed = rawValue === "" ? 0 : parseFloat(rawValue);
-    if (isNaN(parsed)) return;
-    const clampedValue = Math.min(10, Math.max(0, parsed));
+    const normalized = normalizeGradeInput(inputVal);
+    const parsed = parseValidatedGrade(normalized);
+    const errorField =
+      field === "formativa"
+        ? "formativaError"
+        : field === "proyecto"
+        ? "proyectoError"
+        : "sumativaError";
+    const rawField =
+      field === "formativa"
+        ? "formativaRaw"
+        : field === "proyecto"
+        ? "proyectoRaw"
+        : "sumativaRaw";
 
     setStudents((prev) =>
       prev.map((student) => {
         if (student.id !== studentId) return student;
-        const updated = { ...student, [field]: clampedValue };
+        const updated: StudentGradeRow = {
+          ...student,
+          [rawField]: normalized,
+          [errorField]: !parsed.valid,
+          [field]: parsed.valid ? parsed.value : student[field],
+        };
         const newPromedio = calculatePromedio(
           updated.formativa,
           updated.proyecto,
@@ -223,8 +277,20 @@ export default function TeacherGradesPage() {
     setHasUnsavedChanges(true);
   };
 
+  const hasInvalidGrades = useMemo(
+    () =>
+      students.some(
+        (st) => st.formativaError || st.proyectoError || st.sumativaError
+      ),
+    [students]
+  );
+
   const handleSaveChanges = async () => {
     if (!selectedCourseId || !selectedSubjectId || students.length === 0) return;
+    if (hasInvalidGrades) {
+      setErrorMsg("La nota debe ser un número entre 0.00 y 10.00");
+      return;
+    }
     if (!docenteId) {
       setErrorMsg("No se identificó un docente activo para registrar la calificación.");
       return;
@@ -239,9 +305,9 @@ export default function TeacherGradesPage() {
         asignatura_id: selectedSubjectId,
         docente_id: docenteId,
         trimestre: selectedTerm,
-        nota_formativa: Number(st.formativa.toFixed(2)),
-        nota_proyecto: Number(st.proyecto.toFixed(2)),
-        nota_sumativa: Number(st.sumativa.toFixed(2)),
+        nota_formativa: Number(safeFiniteNumber(st.formativa, 0).toFixed(2)),
+        nota_proyecto: Number(safeFiniteNumber(st.proyecto, 0).toFixed(2)),
+        nota_sumativa: Number(safeFiniteNumber(st.sumativa, 0).toFixed(2)),
       }));
 
       const { error } = await (supabase.from("calificaciones") as any).upsert(
@@ -258,7 +324,9 @@ export default function TeacherGradesPage() {
       setHasUnsavedChanges(false);
       setTimeout(() => setSavedSuccess(false), 3500);
     } catch (err: any) {
-      setErrorMsg(err?.message || "Error al guardar calificaciones en Supabase.");
+      setErrorMsg(
+        translateSupabaseError(err, "Error al guardar calificaciones en Supabase.")
+      );
     } finally {
       setIsSaving(false);
     }
@@ -307,7 +375,9 @@ export default function TeacherGradesPage() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (err: any) {
-      setErrorMsg(err?.message || "No se pudo descargar el Excel oficial.");
+      setErrorMsg(
+        translateSupabaseError(err, "No se pudo descargar el Excel oficial.")
+      );
     }
   };
 
@@ -431,7 +501,7 @@ export default function TeacherGradesPage() {
 
           <button
             onClick={handleSaveChanges}
-            disabled={isSaving || students.length === 0}
+            disabled={isSaving || students.length === 0 || hasInvalidGrades}
             className="min-h-[42px] px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
           >
             {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
@@ -454,6 +524,13 @@ export default function TeacherGradesPage() {
           <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-lg border border-emerald-200">
             Sincronizado
           </span>
+        </div>
+      )}
+
+      {hasInvalidGrades && (
+        <div className="p-3.5 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] flex items-center gap-2.5 text-xs font-bold">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>La nota debe ser un número entre 0.00 y 10.00</span>
         </div>
       )}
 
@@ -767,41 +844,65 @@ export default function TeacherGradesPage() {
 
                     <td className="py-3.5 px-3 text-center">
                       <input
-                        type="number"
-                        min="0"
-                        max="10"
-                        step="0.01"
-                        value={student.formativa === 0 ? "" : student.formativa}
+                        type="text"
+                        inputMode="decimal"
+                        value={student.formativaRaw}
                         placeholder="0.00"
+                        onKeyDown={handleGradeKeyDown}
                         onChange={(e) => handleGradeChange(student.id, "formativa", e.target.value)}
-                        className="w-24 text-center font-bold text-xs py-1.5 px-2 bg-blue-50/50 hover:bg-white text-blue-900 border border-blue-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className={`w-24 text-center font-bold text-xs py-1.5 px-2 rounded-xl focus:outline-none focus:ring-2 ${
+                          student.formativaError
+                            ? "border-2 border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C] focus:ring-[#B91C1C]"
+                            : "bg-blue-50/50 hover:bg-white text-blue-900 border border-blue-200 focus:ring-blue-600"
+                        }`}
                       />
+                      {student.formativaError && (
+                        <span className="block text-[10px] font-bold text-[#B91C1C] mt-1">
+                          0.00 - 10.00
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-3 text-center">
                       <input
-                        type="number"
-                        min="0"
-                        max="10"
-                        step="0.01"
-                        value={student.proyecto === 0 ? "" : student.proyecto}
+                        type="text"
+                        inputMode="decimal"
+                        value={student.proyectoRaw}
                         placeholder="0.00"
+                        onKeyDown={handleGradeKeyDown}
                         onChange={(e) => handleGradeChange(student.id, "proyecto", e.target.value)}
-                        className="w-24 text-center font-bold text-xs py-1.5 px-2 bg-amber-50/50 hover:bg-white text-amber-900 border border-amber-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        className={`w-24 text-center font-bold text-xs py-1.5 px-2 rounded-xl focus:outline-none focus:ring-2 ${
+                          student.proyectoError
+                            ? "border-2 border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C] focus:ring-[#B91C1C]"
+                            : "bg-amber-50/50 hover:bg-white text-amber-900 border border-amber-200 focus:ring-amber-500"
+                        }`}
                       />
+                      {student.proyectoError && (
+                        <span className="block text-[10px] font-bold text-[#B91C1C] mt-1">
+                          0.00 - 10.00
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-3 text-center">
                       <input
-                        type="number"
-                        min="0"
-                        max="10"
-                        step="0.01"
-                        value={student.sumativa === 0 ? "" : student.sumativa}
+                        type="text"
+                        inputMode="decimal"
+                        value={student.sumativaRaw}
                         placeholder="0.00"
+                        onKeyDown={handleGradeKeyDown}
                         onChange={(e) => handleGradeChange(student.id, "sumativa", e.target.value)}
-                        className="w-24 text-center font-bold text-xs py-1.5 px-2 bg-emerald-50/50 hover:bg-white text-emerald-900 border border-emerald-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className={`w-24 text-center font-bold text-xs py-1.5 px-2 rounded-xl focus:outline-none focus:ring-2 ${
+                          student.sumativaError
+                            ? "border-2 border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C] focus:ring-[#B91C1C]"
+                            : "bg-emerald-50/50 hover:bg-white text-emerald-900 border border-emerald-200 focus:ring-emerald-500"
+                        }`}
                       />
+                      {student.sumativaError && (
+                        <span className="block text-[10px] font-bold text-[#B91C1C] mt-1">
+                          0.00 - 10.00
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-3 text-center">
@@ -901,7 +1002,7 @@ export default function TeacherGradesPage() {
           <button
             type="button"
             onClick={handleSaveChanges}
-            disabled={isSaving || students.length === 0}
+            disabled={isSaving || students.length === 0 || hasInvalidGrades}
             className="min-h-[42px] px-5 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
           >
             {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}

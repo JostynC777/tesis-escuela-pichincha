@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario, getUserCourseScope } from "@/lib/roleScope";
+import { translateSupabaseError } from "@/lib/errorMessages";
+import { validateUploadFile } from "@/lib/formValidation";
 import { Estudiante } from "@/types/database.types";
 import {
   User,
@@ -203,7 +205,7 @@ export default function TeacherProfilePage() {
     e.preventDefault();
     setPasswordFeedback(null);
 
-    if (newPassword.length < 6) {
+    if (newPassword.trim().length < 6) {
       setPasswordFeedback({
         type: "error",
         message: "La nueva contraseña debe tener al menos 6 caracteres.",
@@ -221,12 +223,12 @@ export default function TeacherProfilePage() {
     setUpdatingPassword(true);
     try {
       const { error } = await supabase.auth.updateUser({
-        password: newPassword,
+        password: newPassword.trim(),
       });
       if (error) {
         setPasswordFeedback({
           type: "error",
-          message: error.message || "No se pudo actualizar la contraseña.",
+          message: translateSupabaseError(error, "No se pudo actualizar la contraseña."),
         });
       } else {
         setPasswordFeedback({
@@ -236,10 +238,13 @@ export default function TeacherProfilePage() {
         setNewPassword("");
         setConfirmPassword("");
       }
-    } catch {
+    } catch (err) {
       setPasswordFeedback({
         type: "error",
-        message: "Ocurrió un error inesperado al actualizar la contraseña.",
+        message: translateSupabaseError(
+          err,
+          "Ocurrió un error inesperado al actualizar la contraseña."
+        ),
       });
     } finally {
       setUpdatingPassword(false);
@@ -249,10 +254,17 @@ export default function TeacherProfilePage() {
   const handleSendDeceMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!teacherProfile?.id) return;
-    if (!deceAsunto.trim() || !deceDetalle.trim()) {
+    if (!deceAsunto.trim()) {
       setDeceFeedback({
         type: "error",
-        message: "Completa el asunto y el detalle del informe.",
+        message: "El campo Asunto es obligatorio.",
+      });
+      return;
+    }
+    if (!deceDetalle.trim()) {
+      setDeceFeedback({
+        type: "error",
+        message: "El campo Detalle del informe es obligatorio.",
       });
       return;
     }
@@ -296,9 +308,10 @@ export default function TeacherProfilePage() {
     } catch (err: any) {
       setDeceFeedback({
         type: "error",
-        message:
-          err?.message ||
-          "No se pudo enviar el informe al DECE. Verifica la tabla public.mensajes_dece.",
+        message: translateSupabaseError(
+          err,
+          "No se pudo enviar el informe al DECE."
+        ),
       });
     } finally {
       setSendingDece(false);
@@ -318,24 +331,16 @@ export default function TeacherProfilePage() {
     if (!file || !isDocenteRole || !teacherProfile?.id) return;
 
     setAvatarFeedback(null);
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    const fileError = validateUploadFile(file, [".jpg", ".jpeg", ".png", ".webp"], 2);
+    if (fileError) {
+      setAvatarFeedback({
+        type: "error",
+        message: fileError,
+      });
+      return;
+    }
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
     const allowedExts = ["jpg", "jpeg", "png", "webp"];
-    if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
-      setAvatarFeedback({
-        type: "error",
-        message: "Solo se permiten imágenes JPG, PNG o WebP.",
-      });
-      return;
-    }
-
-    if (file.size > 2 * 1024 * 1024) {
-      setAvatarFeedback({
-        type: "error",
-        message: "La imagen no debe superar los 2 MB.",
-      });
-      return;
-    }
 
     setUploadingAvatar(true);
     try {
@@ -379,7 +384,7 @@ export default function TeacherProfilePage() {
     } catch (err: any) {
       setAvatarFeedback({
         type: "error",
-        message: err?.message || "No se pudo subir la foto de perfil.",
+        message: translateSupabaseError(err, "No se pudo subir la foto de perfil."),
       });
     } finally {
       setUploadingAvatar(false);
@@ -431,7 +436,7 @@ export default function TeacherProfilePage() {
     } catch (err: any) {
       setAvatarFeedback({
         type: "error",
-        message: err?.message || "No se pudo eliminar la foto de perfil.",
+        message: translateSupabaseError(err, "No se pudo eliminar la foto de perfil."),
       });
     } finally {
       setUploadingAvatar(false);

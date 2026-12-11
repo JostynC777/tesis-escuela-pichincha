@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario } from "@/lib/roleScope";
+import { translateSupabaseError } from "@/lib/errorMessages";
+import {
+  isValidCedulaDigits,
+  isValidEmailFormat,
+} from "@/lib/formValidation";
 import {
   School,
   Lock,
@@ -107,22 +112,30 @@ export default function LoginPage() {
     setAuthMismatch(null);
   };
 
-  // Manejador de Autenticación Real con Supabase
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setAuthMismatch(null);
 
-    // Validación de campos vacíos
-    if (!email.trim() || !password.trim()) {
+    const rawIdentifier = email.trim();
+    if (!rawIdentifier || !password.trim()) {
       setErrorMessage("Por favor, complete todos los campos (correo o cédula y contraseña).");
+      return;
+    }
+
+    if (rawIdentifier.includes("@")) {
+      if (!isValidEmailFormat(rawIdentifier)) {
+        setErrorMessage("Ingresa un correo electrónico institucional válido.");
+        return;
+      }
+    } else if (!isValidCedulaDigits(rawIdentifier)) {
+      setErrorMessage("La cédula debe contener únicamente dígitos numéricos (9 a 10 dígitos).");
       return;
     }
 
     setLoading(true);
 
     try {
-      const rawIdentifier = email.trim();
       let cleanEmail = rawIdentifier.includes("@")
         ? rawIdentifier.toLowerCase()
         : `${rawIdentifier}@estudiantes.pichincha.edu.ec`.toLowerCase();
@@ -215,7 +228,9 @@ export default function LoginPage() {
           return;
         }
 
-        setErrorMessage(authError.message || "No se pudo iniciar sesión en Supabase.");
+        setErrorMessage(
+          translateSupabaseError(authError, "No se pudo iniciar sesión en Supabase.")
+        );
         return;
       }
 

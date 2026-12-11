@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario, getUserCourseScope } from "@/lib/roleScope";
 import { INSTITUTIONAL_INFO } from "@/lib/institutionalConfig";
+import { translateSupabaseError } from "@/lib/errorMessages";
+import { validateUploadFile } from "@/lib/formValidation";
 import { Curso, Asignatura } from "@/types/database.types";
 import {
   BookOpen,
@@ -549,15 +551,9 @@ export default function PlanificacionesSemanalesPage() {
         return;
       }
 
-      const lower = file.name.toLowerCase();
-      if (!lower.endsWith(".pdf") && !lower.endsWith(".docx")) {
-        setUploadError("Solo se permiten archivos .pdf o .docx.");
-        setIsUploading(false);
-        return;
-      }
-
-      if (file.size > 15 * 1024 * 1024) {
-        setUploadError("El archivo no debe exceder los 15 MB.");
+      const fileError = validateUploadFile(file, [".pdf", ".docx"], 15);
+      if (fileError) {
+        setUploadError(fileError);
         setIsUploading(false);
         return;
       }
@@ -603,7 +599,9 @@ export default function PlanificacionesSemanalesPage() {
       setActiveTab("weeks");
       await loadInitialData();
     } catch (err: any) {
-      setUploadError(err?.message || "Error al procesar la planificación.");
+      setUploadError(
+        translateSupabaseError(err, "Error al procesar la planificación.")
+      );
     } finally {
       setIsUploading(false);
     }

@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
+import { translateSupabaseError } from "@/lib/errorMessages";
+import { validateUploadFile } from "@/lib/formValidation";
 import {
   CalendarClock,
   Upload,
@@ -174,9 +176,9 @@ export default function HorariosClasesPage() {
     }
 
     if (formFile) {
-      const lower = formFile.name.toLowerCase();
-      if (!lower.endsWith(".pdf") && !lower.endsWith(".xlsx") && !lower.endsWith(".xls")) {
-        setFormError("Solo se permiten archivos PDF (.pdf) o Excel (.xlsx, .xls).");
+      const fileError = validateUploadFile(formFile, [".pdf", ".xlsx", ".xls"], 15);
+      if (fileError) {
+        setFormError(fileError);
         return;
       }
     }
@@ -237,7 +239,9 @@ export default function HorariosClasesPage() {
       setEditingHorario(null);
       await loadData();
     } catch (err: any) {
-      setFormError(err?.message || "Error al guardar el horario en Supabase.");
+      setFormError(
+        translateSupabaseError(err, "Error al guardar el horario en Supabase.")
+      );
     } finally {
       setIsSaving(false);
     }
@@ -631,7 +635,13 @@ export default function HorariosClasesPage() {
                   ) : (
                     <Upload className="w-4 h-4" />
                   )}
-                  <span>{editingHorario ? "Guardar Cambios" : "Subir Horario"}</span>
+                  <span>
+                    {isSaving
+                      ? "Guardando..."
+                      : editingHorario
+                      ? "Guardar Cambios"
+                      : "Subir Horario"}
+                  </span>
                 </button>
               </div>
             </form>

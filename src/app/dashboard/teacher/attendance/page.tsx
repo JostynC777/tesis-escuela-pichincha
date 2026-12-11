@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
 import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
+import { translateSupabaseError } from "@/lib/errorMessages";
 import { Curso, Estudiante } from "@/types/database.types";
 import {
   QrCode,
@@ -443,7 +444,9 @@ export default function HybridAttendancePage() {
       triggerToast(`Asistencia de hoy guardada para ${records.length} estudiante(s)`);
       await fetchAttendanceData(selectedCourseId);
     } catch (err: any) {
-      triggerToast("Error al guardar asistencia diaria: " + err.message);
+      triggerToast(
+        translateSupabaseError(err, "Error al guardar la asistencia diaria.")
+      );
     } finally {
       setIsSaving(false);
     }
@@ -501,7 +504,9 @@ export default function HybridAttendancePage() {
       URL.revokeObjectURL(url);
       triggerToast("Reporte mensual descargado en formato oficial");
     } catch (err: any) {
-      triggerToast("Error en reporte mensual: " + (err?.message || ""));
+      triggerToast(
+        translateSupabaseError(err, "Error al generar el reporte mensual.")
+      );
     } finally {
       setExportingMonthly(false);
     }

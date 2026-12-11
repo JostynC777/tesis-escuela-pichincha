@@ -9,6 +9,8 @@ import { Curso, Asignatura } from "@/types/database.types";
 import { GradeEditorModal, StudentGradeRecord } from "@/components/dashboard/GradeEditorModal";
 import { EarlyWarningBadge } from "@/components/dashboard/EarlyWarningBadge";
 import { formatGrade, getMinEducGradeScale } from "@/lib/utils";
+import { safeFiniteNumber } from "@/lib/formValidation";
+import { translateSupabaseError } from "@/lib/errorMessages";
 import {
   School,
   ClipboardList,
@@ -132,7 +134,7 @@ export default function TeacherGradesDashboardPage() {
       const gradesByStudent = new Map<string, { t1: number; t2: number; t3: number; obs: string }>();
       (gradesData || []).forEach((g: any) => {
         const current = gradesByStudent.get(g.estudiante_id) || { t1: 0, t2: 0, t3: 0, obs: "" };
-        const prom = Number(g.promedio_trimestral || 0);
+        const prom = Math.min(10, Math.max(0, safeFiniteNumber(g.promedio_trimestral, 0)));
         if (g.trimestre === 1) current.t1 = prom;
         if (g.trimestre === 2) current.t2 = prom;
         if (g.trimestre === 3) current.t3 = prom;
@@ -158,7 +160,8 @@ export default function TeacherGradesDashboardPage() {
         const gr = gradesByStudent.get(st.id) || { t1: 0, t2: 0, t3: 0, obs: "" };
         const att = attByStudent.get(st.id) || { total: 0, present: 0, faltas: 0 };
 
-        const promedioAnual = Number(((gr.t1 + gr.t2 + gr.t3) / 3).toFixed(2));
+        const rawAvg = Number(((gr.t1 + gr.t2 + gr.t3) / 3).toFixed(2));
+        const promedioAnual = safeFiniteNumber(rawAvg, 0);
         const asistenciaPorcentaje =
           att.total > 0 ? Math.round((att.present / att.total) * 100) : 100;
         const scale = getMinEducGradeScale(promedioAnual);
@@ -245,7 +248,7 @@ export default function TeacherGradesDashboardPage() {
       setStudents((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
       showToast(`Notas trimestrales guardadas en Supabase para ${updated.studentName}`);
     } catch (err: any) {
-      showToast("Error al guardar: " + (err?.message || "intente nuevamente"));
+      showToast(translateSupabaseError(err, "Error al guardar las calificaciones."));
     }
   };
 
