@@ -479,9 +479,15 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
           </button>
         )}
 
+        <img
+          src="/logos/escudo-pichincha.png"
+          alt='Escudo Unidad Educativa "Pichincha"'
+          className="h-9 w-9 object-contain shrink-0"
+        />
+
         <div className="flex flex-col">
           <div className="flex items-center gap-2 text-[11px] text-slate-400 font-bold uppercase tracking-wider">
-            <span>Escuela Pichincha</span>
+            <span>Unidad Educativa &quot;Pichincha&quot;</span>
             <span>/</span>
             <span className="text-blue-700 font-bold">Lloa</span>
           </div>

@@ -208,12 +208,14 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
           {/* Logo Brand */}
           <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 bg-slate-50/70">
             <Link href="/dashboard" onClick={onCloseMobile} className="flex items-center gap-3 group">
-              <div className="h-10 w-10 rounded-xl bg-blue-700 text-white flex items-center justify-center shadow-sm">
-                <School className="w-6 h-6" />
-              </div>
+              <img
+                src="/logos/escudo-pichincha.png"
+                alt='Escudo Unidad Educativa "Pichincha"'
+                className="h-10 w-10 object-contain shrink-0"
+              />
               <div className="flex flex-col">
-                <span className="text-base font-extrabold text-slate-900 tracking-tight">
-                  Escuela Pichincha
+                <span className="text-sm font-extrabold text-slate-900 tracking-tight leading-tight">
+                  Unidad Educativa &quot;Pichincha&quot;
                 </span>
                 <span className="text-[10px] text-blue-700 font-bold uppercase tracking-wider">
                   Lloa • MINEDEC

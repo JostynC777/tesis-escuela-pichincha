@@ -561,10 +561,19 @@ export default function LoginPage() {
         {/* Contenedor Central del Formulario */}
         <div className="w-full max-w-md mx-auto my-auto py-8">
 
-          {/* Encabezado del Formulario */}
-          <div className="text-center sm:text-left mb-8">
-            <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-blue-50 text-blue-700 mb-4 border border-blue-100">
-              <School className="w-6 h-6" />
+          <div className="text-center mb-8">
+            <div className="flex flex-col items-center text-center mb-5">
+              <img
+                src="/logos/escudo-pichincha.png"
+                alt='Escudo Unidad Educativa "Pichincha"'
+                className="w-20 h-20 object-contain mx-auto mb-3 drop-shadow-sm"
+              />
+              <p className="text-sm font-extrabold text-slate-900 tracking-tight">
+                Unidad Educativa &quot;Pichincha&quot;
+              </p>
+              <p className="text-[11px] font-semibold text-slate-500">
+                AMIE: 17H01836 • Lloa, Quito
+              </p>
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
