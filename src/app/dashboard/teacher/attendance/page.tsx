@@ -32,8 +32,30 @@ import {
   Loader2,
 } from "lucide-react";
 
-export type EstadoAsistencia = "PRESENTE" | "AUSENTE" | "ATRASO" | "JUSTIFICADO";
+export type EstadoAsistencia =
+  | "PRESENTE"
+  | "ATRASO"
+  | "FALTA"
+  | "FALTA_INJUSTIFICADA"
+  | "FALTA_JUSTIFICADA"
+  | "AUSENTE"
+  | "JUSTIFICADO";
 export type MetodoAsistencia = "QR" | "MANUAL";
+
+const MESES_REPORTE = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
 
 export interface StudentRowState {
   id: string; // ID del estudiante
@@ -63,6 +85,10 @@ export default function HybridAttendancePage() {
   const [lastRealtimeEvent, setLastRealtimeEvent] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [exportingMonthly, setExportingMonthly] = useState<boolean>(false);
+  const [docenteNombre, setDocenteNombre] = useState<string>("Docente");
+  const [reportMonth, setReportMonth] = useState<number>(new Date().getMonth());
+  const [reportYear, setReportYear] = useState<number>(new Date().getFullYear());
 
   // Estado del generador QR de sesión docente
   const [qrActive, setQrActive] = useState<boolean>(false);
@@ -95,6 +121,7 @@ export default function HybridAttendancePage() {
           getUserCourseScope(),
           supabase.from("cursos").select("*").order("orden"),
         ]);
+        if (scope.nombresCompletos) setDocenteNombre(scope.nombresCompletos);
         const allCourses = (data || []) as unknown as Curso[];
         const visibleCourses =
           scope.allowedCourseIds !== null
@@ -316,9 +343,10 @@ export default function HybridAttendancePage() {
         s.id === studentId
           ? {
               ...s,
+              asistencia_id: s.asistencia_id || "saved",
               estado: nuevoEstado,
               metodo: "MANUAL",
-              hora: nuevoEstado === "AUSENTE" ? null : currentTime,
+              hora: currentTime,
               dispositivo: "Web Administrativa",
             }
           : s
@@ -382,13 +410,107 @@ export default function HybridAttendancePage() {
     }
   };
 
+  const handleSaveDailyAttendance = async () => {
+    if (studentsState.length === 0 || !selectedCourseId) return;
+    setIsSaving(true);
+    const currentTime = new Date().toTimeString().slice(0, 8);
+    try {
+      const records = studentsState.map((st) => ({
+        estudiante_id: st.id,
+        curso_id: selectedCourseId,
+        fecha: todayIso,
+        hora: st.hora || currentTime,
+        estado: st.asistencia_id ? st.estado : "PRESENTE",
+        metodo: st.metodo || "MANUAL",
+        dispositivo_origen: st.dispositivo === "—" ? "Web Docente" : st.dispositivo,
+      }));
+      const { error } = await (supabase.from("asistencias") as any).upsert(records, {
+        onConflict: "estudiante_id,fecha,curso_id",
+      });
+      if (error) throw error;
+      triggerToast("Asistencia diaria guardada correctamente");
+      await fetchAttendanceData(selectedCourseId);
+    } catch (err: any) {
+      triggerToast("Error al guardar asistencia diaria: " + err.message);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDownloadMonthlyReport = async () => {
+    if (!selectedCourseId || studentsState.length === 0) return;
+    setExportingMonthly(true);
+    try {
+      const monthStr = String(reportMonth + 1).padStart(2, "0");
+      const lastDay = new Date(reportYear, reportMonth + 1, 0).getDate();
+      const fromDate = `${reportYear}-${monthStr}-01`;
+      const toDate = `${reportYear}-${monthStr}-${String(lastDay).padStart(2, "0")}`;
+
+      const { data: monthRecords, error } = await supabase
+        .from("asistencias")
+        .select("estudiante_id, fecha, estado")
+        .eq("curso_id", selectedCourseId)
+        .gte("fecha", fromDate)
+        .lte("fecha", toDate);
+
+      if (error) throw error;
+
+      const courseObj = courses.find((c) => c.id === selectedCourseId);
+      const res = await fetch("/api/export/asistencia", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cursoNombre: courseObj?.nombre || "Curso",
+          asignaturaNombre: "Asistencia General",
+          docenteNombre,
+          year: reportYear,
+          month: reportMonth,
+          students: studentsState.map((s) => ({
+            id: s.id,
+            nombre: `${s.apellidos} ${s.nombres}`.trim(),
+          })),
+          records: monthRecords || [],
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson?.error || "Error al generar el reporte mensual.");
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Asistencia_${MESES_REPORTE[reportMonth]}_${reportYear}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      triggerToast("Reporte mensual descargado en formato oficial");
+    } catch (err: any) {
+      triggerToast("Error en reporte mensual: " + (err?.message || ""));
+    } finally {
+      setExportingMonthly(false);
+    }
+  };
+
   // Métricas
   const total = studentsState.length;
   const recordedCount = studentsState.filter((s) => Boolean(s.asistencia_id)).length;
   const presentes = studentsState.filter((s) => s.asistencia_id && s.estado === "PRESENTE").length;
   const atrasos = studentsState.filter((s) => s.asistencia_id && s.estado === "ATRASO").length;
-  const ausentes = studentsState.filter((s) => s.asistencia_id && s.estado === "AUSENTE").length;
-  const qrCount = studentsState.filter((s) => s.asistencia_id && s.metodo === "QR" && s.estado !== "AUSENTE").length;
+  const ausentes = studentsState.filter(
+    (s) =>
+      s.asistencia_id &&
+      (s.estado === "FALTA" ||
+        s.estado === "FALTA_INJUSTIFICADA" ||
+        s.estado === "FALTA_JUSTIFICADA" ||
+        s.estado === "AUSENTE")
+  ).length;
+  const qrCount = studentsState.filter(
+    (s) => s.asistencia_id && s.metodo === "QR" && s.estado === "PRESENTE"
+  ).length;
   const tasaAsistencia = recordedCount > 0 ? Math.round(((presentes + atrasos) / total) * 100) : 0;
 
   return (
@@ -438,7 +560,7 @@ export default function HybridAttendancePage() {
                 )}
               </div>
               <p className="text-xs text-slate-500 font-medium capitalize mt-0.5">
-                Escuela de Educacion Basica &quot;Pichincha&quot; • {todayFormatted}
+                Unidad Educativa &quot;Pichincha&quot; • {todayFormatted}
               </p>
             </div>
           </div>
@@ -446,10 +568,43 @@ export default function HybridAttendancePage() {
 
         {/* Acciones Rápidas */}
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <select
+            aria-label="Seleccionar mes de reporte"
+            value={reportMonth}
+            onChange={(e) => setReportMonth(Number(e.target.value))}
+            className="min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
+          >
+            {MESES_REPORTE.map((mName, idx) => (
+              <option key={mName} value={idx}>
+                {mName} {reportYear}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={handleDownloadMonthlyReport}
+            disabled={exportingMonthly || total === 0}
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>{exportingMonthly ? "Generando..." : "Imprimir / Descargar Reporte Mensual"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSaveDailyAttendance}
+            disabled={isSaving || total === 0}
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+          >
+            <Save className="w-4 h-4" />
+            <span>Guardar Asistencia Diaria</span>
+          </button>
+
           <button
             onClick={handleMarkAllPresent}
             disabled={isSaving || total === 0}
-            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 text-slate-800 text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
           >
             <UserCheck className="w-4 h-4" />
             <span>Marcar Todos Presentes</span>
@@ -703,37 +858,28 @@ export default function HybridAttendancePage() {
                       {st.dispositivo}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          onClick={() => handleUpdateStudentStatus(st.id, "PRESENTE")}
-                          className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
-                            st.estado === "PRESENTE"
-                              ? "bg-emerald-700 text-white"
-                              : "bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800"
-                          }`}
-                        >
-                          Presente
-                        </button>
-                        <button
-                          onClick={() => handleUpdateStudentStatus(st.id, "ATRASO")}
-                          className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
-                            st.estado === "ATRASO"
-                              ? "bg-amber-600 text-white"
-                              : "bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800"
-                          }`}
-                        >
-                          Atraso
-                        </button>
-                        <button
-                          onClick={() => handleUpdateStudentStatus(st.id, "AUSENTE")}
-                          className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
-                            st.estado === "AUSENTE"
-                              ? "bg-rose-700 text-white"
-                              : "bg-slate-100 hover:bg-rose-100 text-slate-700 hover:text-rose-800"
-                          }`}
-                        >
-                          Ausente
-                        </button>
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        {[
+                          { code: "PRESENTE" as EstadoAsistencia, short: "P", label: "Asistencia (P)", activeCls: "bg-emerald-700 text-white", hoverCls: "hover:bg-emerald-100 hover:text-emerald-800" },
+                          { code: "ATRASO" as EstadoAsistencia, short: "A", label: "Atraso (A)", activeCls: "bg-amber-600 text-white", hoverCls: "hover:bg-amber-100 hover:text-amber-800" },
+                          { code: "FALTA" as EstadoAsistencia, short: "F", label: "Falta (F)", activeCls: "bg-rose-700 text-white", hoverCls: "hover:bg-rose-100 hover:text-rose-800" },
+                          { code: "FALTA_INJUSTIFICADA" as EstadoAsistencia, short: "FI", label: "Falta Injustificada (FI)", activeCls: "bg-red-800 text-white", hoverCls: "hover:bg-red-100 hover:text-red-900" },
+                          { code: "FALTA_JUSTIFICADA" as EstadoAsistencia, short: "FJ", label: "Falta Justificada (FJ)", activeCls: "bg-blue-700 text-white", hoverCls: "hover:bg-blue-100 hover:text-blue-800" },
+                        ].map((opt) => (
+                          <button
+                            key={opt.code}
+                            type="button"
+                            title={opt.label}
+                            onClick={() => handleUpdateStudentStatus(st.id, opt.code)}
+                            className={`min-h-[36px] sm:min-h-0 px-2 py-1 rounded text-[10px] font-bold transition-colors ${
+                              st.asistencia_id && st.estado === opt.code
+                                ? opt.activeCls
+                                : `bg-slate-100 text-slate-700 ${opt.hoverCls}`
+                            }`}
+                          >
+                            {opt.short}
+                          </button>
+                        ))}
                       </div>
                     </td>
                   </tr>

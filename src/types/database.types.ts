@@ -17,9 +17,12 @@ export type RolUsuario =
 
 export type EstadoAsistencia =
   | "PRESENTE"
+  | "ATRASO"
+  | "FALTA"
+  | "FALTA_INJUSTIFICADA"
+  | "FALTA_JUSTIFICADA"
   | "AUSENTE"
-  | "JUSTIFICADO"
-  | "ATRASO";
+  | "JUSTIFICADO";
 
 export type MetodoRegistroAsistencia =
   | "QR"

@@ -26,7 +26,7 @@ export function HeroSection({ stats }: HeroSectionProps) {
           <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-100 text-blue-900 border border-blue-200 text-xs font-bold shadow-sm">
               <School className="w-4 h-4 text-blue-700" />
-              <span>Institución Educativa Fiscal • AMIE 17H01429 • Parroquia Lloa</span>
+              <span>Institución Educativa Fiscal • AMIE 17H01836 • Parroquia Lloa</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-tight leading-[1.15]">
@@ -38,7 +38,7 @@ export function HeroSection({ stats }: HeroSectionProps) {
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-              La <strong>Escuela de Educación Básica &quot;Pichincha&quot;</strong> brinda formación integral y gratuita
+              La <strong>Unidad Educativa &quot;Pichincha&quot;</strong> brinda formación integral y gratuita
               a {totalEstudiantes} estudiantes en {totalCursos} cursos activos (desde Educación Inicial hasta Bachillerato Técnico),
               con evaluación MINEDEC 70/10/20, asistencia híbrida QR y seguimiento DECE.
             </p>
@@ -129,7 +129,7 @@ export function HeroSection({ stats }: HeroSectionProps) {
               </div>
 
               <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-slate-500 font-medium">Distrito Educativo 17D01 • AMIE 17H01429</span>
+                <span className="text-slate-500 font-medium">Zona 9 • Distrito 17D06 • AMIE 17H01836</span>
                 <Link
                   href="/login"
                   className="font-bold text-blue-700 hover:text-blue-800 flex items-center gap-1 group"

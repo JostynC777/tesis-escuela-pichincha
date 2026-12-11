@@ -286,7 +286,7 @@ export function AcademicOffering() {
             </h3>
 
             <span className="text-xs font-bold text-slate-500 block mb-4">
-              Escuela de Educación Básica &quot;Pichincha&quot; • Horario: {activeModalLevel.schedule}
+              Unidad Educativa &quot;Pichincha&quot; • Horario: {activeModalLevel.schedule}
             </span>
 
             <p className="text-slate-600 text-xs sm:text-sm leading-relaxed mb-5">

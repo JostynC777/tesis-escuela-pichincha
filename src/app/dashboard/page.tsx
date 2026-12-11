@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario } from "@/lib/roleScope";
 import { InstitutionalCalendarWidget } from "@/components/dashboard/InstitutionalCalendarWidget";
+import { INSTITUTIONAL_INFO } from "@/lib/institutionalConfig";
 import {
   School,
   ClipboardList,
@@ -17,6 +18,7 @@ import {
   UserCheck,
   CalendarClock,
   Sparkles,
+  FolderOpen,
 } from "lucide-react";
 
 interface DashboardMetrics {
@@ -353,7 +355,7 @@ export default function DashboardHubPage() {
         <div className="max-w-3xl space-y-3 relative z-10">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold border border-blue-200">
             <School className="w-4 h-4 text-blue-700" />
-            <span>Escuela de Educación Básica &quot;Pichincha&quot; • Lloa, Quito</span>
+            <span>Unidad Educativa &quot;Pichincha&quot; • Lloa, Quito</span>
           </div>
           <h1 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
             Panel de Gestión Escolar & Prevención de Deserción
@@ -379,13 +381,22 @@ export default function DashboardHubPage() {
               <Link
                 key={act.href}
                 href={act.href}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all active:scale-[0.98] ${act.color}`}
+                className={`min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all active:scale-[0.98] ${act.color}`}
               >
                 <ActIcon className="w-4 h-4" />
                 <span>{act.label}</span>
               </Link>
             );
           })}
+          <a
+            href={INSTITUTIONAL_INFO.driveFormatosUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200"
+          >
+            <FolderOpen className="w-4 h-4 text-amber-700" />
+            <span>Drive Formatos Institucionales</span>
+          </a>
         </div>
       </div>
 

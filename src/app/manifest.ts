@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Sistema de Gestión Académica - Escuela Pichincha",
+    name: 'Sistema de Gestión Académica - Unidad Educativa "Pichincha"',
     short_name: "SGA Pichincha",
     description:
       "Plataforma institucional de gestión académica, calificaciones, asistencia QR y portal de familias.",

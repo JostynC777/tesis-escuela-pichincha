@@ -462,7 +462,7 @@ export default function AdminExecutiveDashboardPage() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-xs font-black mb-2.5">
               <School className="w-4 h-4 text-blue-700" />
-              <span>Dirección Distrital 17D01 • AMIE 17H01429 • Lloa, Quito</span>
+              <span>Zona 9 • Distrito 17D06 • AMIE 17H01836 • Lloa, Quito</span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
@@ -518,7 +518,7 @@ export default function AdminExecutiveDashboardPage() {
           <div className="mt-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs flex items-center gap-2.5 animate-in fade-in duration-300">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span className="font-bold">
-              Generando informe directivo consolidado para Rectorado y Dirección Distrital 17D01...
+              Generando informe directivo consolidado para Rectorado y Dirección Distrital 17D06...
             </span>
           </div>
         )}

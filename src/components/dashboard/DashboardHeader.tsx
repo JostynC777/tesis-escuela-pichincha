@@ -394,6 +394,10 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isStudent) {
+      showToast("Los estudiantes no pueden modificar su contraseña.", "error");
+      return;
+    }
     if (newPassword.trim().length < 6) {
       showToast("La contraseña debe tener al menos 6 caracteres.", "error");
       return;
@@ -804,17 +808,19 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowUserMenu(false);
-                  setShowPasswordModal(true);
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition-colors"
-              >
-                <KeyRound className="w-4 h-4 text-amber-600" />
-                <span>Cambiar contraseña</span>
-              </button>
+              {!isStudent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    setShowPasswordModal(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition-colors"
+                >
+                  <KeyRound className="w-4 h-4 text-amber-600" />
+                  <span>Cambiar contraseña</span>
+                </button>
+              )}
 
               {!isStudent && (
                 <button
@@ -852,7 +858,7 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
       </div>
 
       {/* Modal: Cambiar Contraseña */}
-      {showPasswordModal && (
+      {showPasswordModal && !isStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">

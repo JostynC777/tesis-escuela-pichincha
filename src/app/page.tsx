@@ -402,7 +402,7 @@ export default function LoginPage() {
                 MINEDEC — Ministerio de Educación, Deporte y Cultura
               </span>
               <span className="text-[10px] text-slate-300 font-medium">
-                Gobierno de la República del Ecuador • Distrito 17D01
+                Gobierno de la República del Ecuador • Zona 9 • Distrito 17D06
               </span>
             </div>
           </div>
@@ -410,11 +410,11 @@ export default function LoginPage() {
           <div className="space-y-3 max-w-xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-800/80 text-blue-200 text-xs font-bold border border-blue-700/60">
               <School className="w-3.5 h-3.5" />
-              <span>AMIE: 17H01429 • Parroquia Rural Lloa</span>
+              <span>AMIE: 17H01836 • Parroquia Rural Lloa</span>
             </div>
 
             <h1 className="text-3xl xl:text-4xl 2xl:text-5xl font-black tracking-tight leading-tight text-white">
-              Escuela de Educación Básica &quot;Pichincha&quot;
+              Unidad Educativa &quot;Pichincha&quot;
             </h1>
 
             <p className="text-base xl:text-lg font-bold text-blue-200 leading-snug">
@@ -432,7 +432,7 @@ export default function LoginPage() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/images/escuela-pichincha.jpg"
-                    alt="Escuela de Educación Básica Pichincha"
+                    alt='Unidad Educativa "Pichincha"'
                     onError={() => setSchoolImageFailed(true)}
                     className="h-full w-full object-cover"
                   />
@@ -544,7 +544,7 @@ export default function LoginPage() {
                 Escuela Pichincha
               </span>
               <span className="text-[10px] text-slate-500 font-bold">
-                Lloa • AMIE 17H01429
+                Lloa • AMIE 17H01836
               </span>
             </div>
           </div>
@@ -834,10 +834,10 @@ export default function LoginPage() {
         {/* Pie de Página Derecho */}
         <div className="pt-6 border-t border-slate-100 text-center text-xs text-slate-400">
           <p>
-            Sistema de Gestión Académica • Escuela de Educación Básica "Pichincha"
+            Sistema de Gestión Académica • Unidad Educativa &quot;Pichincha&quot;
           </p>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            AMIE: 17H01429 • Distrito Educativo 17D01 • Lloa, Cantón Quito
+            AMIE: 17H01836 • Zona 9 • Distrito 17D06 • Lloa, Cantón Quito
           </p>
         </div>
 

@@ -263,56 +263,51 @@ export default function TeacherGradesPage() {
     }
   };
 
-  const selectedCourseName =
-    courses.find((c) => c.id === selectedCourseId)?.nombre || "Curso";
+  const selectedCourseObj = courses.find((c) => c.id === selectedCourseId);
+  const selectedCourseName = selectedCourseObj?.nombre || "Curso";
+  const selectedCourseLevel = selectedCourseObj?.nivel || "";
   const selectedSubjectName =
     subjects.find((s) => s.id === selectedSubjectId)?.nombre || "Asignatura";
   const selectedTermLabel =
     TRIMESTRES_DISPONIBLES.find((t) => t.value === selectedTerm)?.label || "Trimestre";
 
-  const handleDownloadCSV = () => {
-    const headers = [
-      "Código",
-      "Estudiante",
-      "Cédula",
-      "Grado",
-      "Asignatura",
-      "Trimestre",
-      "Formativa (70%)",
-      "Proyecto (10%)",
-      "Sumativa (20%)",
-      "Promedio Final",
-      "Estado",
-    ];
-
-    const rows = students.map((s) => [
-      s.studentCode,
-      `"${s.studentName}"`,
-      s.cedula,
-      `"${selectedCourseName}"`,
-      `"${selectedSubjectName}"`,
-      `"${selectedTermLabel}"`,
-      s.formativa.toFixed(2),
-      s.proyecto.toFixed(2),
-      s.sumativa.toFixed(2),
-      s.promedio.toFixed(2),
-      s.estado,
-    ]);
-
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `acta_calificaciones_${selectedCourseName.replace(/\s+/g, "_")}_T${selectedTerm}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleDownloadExcel = async () => {
+    if (students.length === 0) return;
+    try {
+      const res = await fetch("/api/export/notas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cursoNombre: selectedCourseName,
+          nivel: selectedCourseLevel,
+          asignaturaNombre: selectedSubjectName,
+          docenteNombre: docenteNombre || "Docente",
+          trimestre: selectedTerm,
+          rows: students.map((s) => ({
+            studentName: s.studentName,
+            formativa: s.formativa,
+            proyecto: s.proyecto,
+            sumativa: s.sumativa,
+            promedio: s.promedio,
+          })),
+        }),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson?.error || "Error al exportar Excel oficial");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Notas_T${selectedTerm}_${selectedCourseName.replace(/\s+/g, "_")}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "No se pudo descargar el Excel oficial.");
+    }
   };
 
   const filteredStudents = useMemo(() => {
@@ -405,12 +400,12 @@ export default function TeacherGradesPage() {
           </button>
 
           <button
-            onClick={handleDownloadCSV}
+            onClick={handleDownloadExcel}
             disabled={students.length === 0}
             className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Descargar Acta</span>
+            <span>Descargar Acta (.xlsx)</span>
           </button>
 
           <button

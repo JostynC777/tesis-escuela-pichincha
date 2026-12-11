@@ -73,7 +73,7 @@ export default function AdminSettingsPage() {
   const [userRole, setUserRole] = useState<string>("docente");
   const [currentProfileId, setCurrentProfileId] = useState<string>("");
   const [activeTab, setActiveTab] = useState<
-    "docentes" | "estudiantes" | "dece" | "cursos" | "asignaturas" | "evaluacion" | "auditoria"
+    "docentes" | "estudiantes" | "dece" | "cursos" | "asignaturas" | "evaluacion" | "auditoria" | "papelera"
   >("docentes");
 
   // Datos principales
@@ -87,7 +87,13 @@ export default function AdminSettingsPage() {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [auditLoading, setAuditLoading] = useState<boolean>(false);
   const [auditTableFilter, setAuditTableFilter] = useState<string>("ALL");
+  const [auditActionFilter, setAuditActionFilter] = useState<string>("ALL");
   const [auditTeacherFilter, setAuditTeacherFilter] = useState<string>("ALL");
+  const [trashItems, setTrashItems] = useState<
+    { id: string; tabla: string; titulo: string; detalle: string; eliminado_en: string }[]
+  >([]);
+  const [trashLoading, setTrashLoading] = useState<boolean>(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Calendario Institucional por mes
@@ -179,12 +185,107 @@ export default function AdminSettingsPage() {
     }
   };
 
+  const fetchTrashItems = async () => {
+    setTrashLoading(true);
+    try {
+      const tables = [
+        { name: "estudiantes", label: "estudiantes", select: "id, nombres, apellidos, cedula, eliminado_en" },
+        { name: "calificaciones", label: "calificaciones", select: "id, trimestre, promedio_trimestral, eliminado_en" },
+        { name: "asistencias", label: "asistencias", select: "id, fecha, estado, eliminado_en" },
+        { name: "alertas_dece", label: "alertas_dece", select: "id, asunto, tipo_alerta, eliminado_en" },
+        { name: "planificaciones", label: "planificaciones", select: "id, titulo, semana_numero, eliminado_en" },
+      ];
+
+      const results = await Promise.all(
+        tables.map((t) =>
+          (supabase.from(t.name) as any)
+            .select(t.select)
+            .not("eliminado_en", "is", null)
+            .order("eliminado_en", { ascending: false })
+            .limit(50)
+        )
+      );
+
+      const collected: { id: string; tabla: string; titulo: string; detalle: string; eliminado_en: string }[] = [];
+      results.forEach((res, idx) => {
+        if (res.error || !Array.isArray(res.data)) return;
+        const tbl = tables[idx].label;
+        res.data.forEach((row: any) => {
+          let titulo = row.id;
+          let detalle = "";
+          if (tbl === "estudiantes") {
+            titulo = `${row.apellidos || ""} ${row.nombres || ""}`.trim() || row.cedula;
+            detalle = `CI: ${row.cedula || "—"}`;
+          } else if (tbl === "calificaciones") {
+            titulo = `Calificación Trimestre ${row.trimestre || "—"}`;
+            detalle = `Promedio: ${row.promedio_trimestral ?? "—"}`;
+          } else if (tbl === "asistencias") {
+            titulo = `Asistencia ${row.fecha || ""}`;
+            detalle = `Estado: ${row.estado || "—"}`;
+          } else if (tbl === "alertas_dece") {
+            titulo = row.asunto || "Alerta DECE";
+            detalle = row.tipo_alerta || "";
+          } else if (tbl === "planificaciones") {
+            titulo = row.titulo || "Planificación";
+            detalle = `Semana ${row.semana_numero || "—"}`;
+          }
+          collected.push({
+            id: row.id,
+            tabla: tbl,
+            titulo,
+            detalle,
+            eliminado_en: row.eliminado_en,
+          });
+        });
+      });
+
+      collected.sort((a, b) =>
+        String(b.eliminado_en || "").localeCompare(String(a.eliminado_en || ""))
+      );
+      setTrashItems(collected);
+    } catch {
+      setTrashItems([]);
+    } finally {
+      setTrashLoading(false);
+    }
+  };
+
+  const handleRestoreTrashItem = async (item: { id: string; tabla: string; titulo: string }) => {
+    setRestoringId(item.id);
+    try {
+      const updatePayload: Record<string, any> = {
+        eliminado_en: null,
+        eliminado_por: null,
+      };
+      if (item.tabla === "estudiantes") {
+        updatePayload.activo = true;
+      }
+      const { error } = await (supabase.from(item.tabla) as any)
+        .update(updatePayload)
+        .eq("id", item.id);
+      if (error) throw error;
+      setTrashItems((prev) => prev.filter((x) => x.id !== item.id));
+      showToast(`Registro "${item.titulo}" restaurado correctamente`, "success");
+      await fetchData();
+    } catch (err: any) {
+      showToast("No se pudo restaurar: " + (err?.message || ""), "error");
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
   useEffect(() => {
     if (
       activeTab === "auditoria" &&
       (userRole === "admin" || userRole === "directora")
     ) {
       fetchAuditLogs();
+    }
+    if (
+      activeTab === "papelera" &&
+      (userRole === "admin" || userRole === "directora")
+    ) {
+      fetchTrashItems();
     }
   }, [activeTab, userRole]);
 
@@ -206,8 +307,14 @@ export default function AdminSettingsPage() {
       if (cRes.data) setCourses(cRes.data as unknown as Curso[]);
       if (sRes.data) setSubjects(sRes.data as unknown as Asignatura[]);
       if (dacRes.data) setAssignments(dacRes.data as any[]);
-      if (stRes.data) setStudents(stRes.data as unknown as Estudiante[]);
-      if (!deceRes.error && deceRes.data) setDeceAlerts(deceRes.data as any[]);
+      if (stRes.data) {
+        setStudents(
+          (stRes.data as any[]).filter((r) => !r.eliminado_en) as unknown as Estudiante[]
+        );
+      }
+      if (!deceRes.error && deceRes.data) {
+        setDeceAlerts((deceRes.data as any[]).filter((r) => !r.eliminado_en));
+      }
       if (!calRes.error && calRes.data) {
         setCalendarEvents(sortCalendarEvents(calRes.data as CalendarioEvento[]));
       }
@@ -1070,17 +1177,30 @@ export default function AdminSettingsPage() {
         </button>
 
         {(userRole === "admin" || userRole === "directora") && (
-          <button
-            onClick={() => setActiveTab("auditoria")}
-            className={`flex-1 min-w-[150px] py-2.5 px-3 rounded-lg font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${
-              activeTab === "auditoria"
-                ? "bg-blue-700 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
-            }`}
-          >
-            <History className="w-4 h-4" />
-            <span>Historial de Auditoría</span>
-          </button>
+          <>
+            <button
+              onClick={() => setActiveTab("auditoria")}
+              className={`flex-1 min-w-[150px] py-2.5 px-3 rounded-lg font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${
+                activeTab === "auditoria"
+                  ? "bg-blue-700 text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+              }`}
+            >
+              <History className="w-4 h-4" />
+              <span>Historial de Auditoría</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("papelera")}
+              className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-lg font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${
+                activeTab === "papelera"
+                  ? "bg-blue-700 text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+              }`}
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Papelera</span>
+            </button>
+          </>
         )}
       </div>
 
@@ -2185,6 +2305,17 @@ export default function AdminSettingsPage() {
                 </select>
 
                 <select
+                  value={auditActionFilter}
+                  onChange={(e) => setAuditActionFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="ALL">Todas las acciones</option>
+                  <option value="INSERT">INSERT</option>
+                  <option value="UPDATE">UPDATE</option>
+                  <option value="DELETE">DELETE</option>
+                </select>
+
+                <select
                   value={auditTeacherFilter}
                   onChange={(e) => setAuditTeacherFilter(e.target.value)}
                   className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 max-w-[240px]"
@@ -2237,6 +2368,11 @@ export default function AdminSettingsPage() {
                             auditTableFilter === "ALL" ||
                             tableName === auditTableFilter;
 
+                          const actionVal = String(row.accion || "").toUpperCase();
+                          const okAction =
+                            auditActionFilter === "ALL" ||
+                            actionVal === auditActionFilter;
+
                           const actorId = String(
                             row.usuario_id || row.docente_id || ""
                           );
@@ -2244,7 +2380,7 @@ export default function AdminSettingsPage() {
                             auditTeacherFilter === "ALL" ||
                             actorId === auditTeacherFilter;
 
-                          return okTable && okTeacher;
+                          return okTable && okAction && okTeacher;
                         });
 
                         if (filtered.length === 0) {
@@ -2342,6 +2478,100 @@ export default function AdminSettingsPage() {
                           );
                         });
                       })()}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+      {/* ========================================================================= */}
+      {/* PESTAÑA 6: PAPELERA DE RECICLAJE (SOLO ADMIN Y DIRECTORA)                 */}
+      {/* ========================================================================= */}
+      {activeTab === "papelera" &&
+        (userRole === "admin" || userRole === "directora") && (
+          <div className="space-y-4">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-50 text-amber-700">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Papelera de Reciclaje ({trashItems.length})
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Registros con borrado lógico en notas, asistencias, alertas DECE, planificaciones y estudiantes.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={fetchTrashItems}
+                disabled={trashLoading}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${trashLoading ? "animate-spin" : ""}`} />
+                <span>Actualizar</span>
+              </button>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              {trashLoading ? (
+                <div className="p-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-700" />
+                  <span>Consultando registros en papelera...</span>
+                </div>
+              ) : trashItems.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-500">
+                  La papelera está vacía. No existen registros eliminados lógicamente.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                        <th className="py-3 px-4">Tabla</th>
+                        <th className="py-3 px-4">Registro</th>
+                        <th className="py-3 px-4">Detalle</th>
+                        <th className="py-3 px-4">Fecha de Eliminación</th>
+                        <th className="py-3 px-4 text-right">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {trashItems.map((item) => (
+                        <tr key={`${item.tabla}-${item.id}`} className="hover:bg-slate-50">
+                          <td className="py-3 px-4 font-mono text-[11px] font-bold text-blue-800">
+                            {item.tabla}
+                          </td>
+                          <td className="py-3 px-4 font-bold text-slate-900">
+                            {item.titulo}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">
+                            {item.detalle || "—"}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
+                            {item.eliminado_en
+                              ? new Date(item.eliminado_en).toLocaleString("es-EC")
+                              : "—"}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              disabled={restoringId === item.id}
+                              onClick={() => handleRestoreTrashItem(item)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold disabled:opacity-50"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>
+                                {restoringId === item.id ? "Restaurando..." : "Restaurar"}
+                              </span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>

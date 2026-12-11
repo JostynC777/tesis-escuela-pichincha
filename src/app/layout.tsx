@@ -25,7 +25,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Escuela de Educación Básica Pichincha | Lloa - Ecuador",
+  title: 'Unidad Educativa "Pichincha" | Lloa - Ecuador',
   description:
     "Portal institucional, gestión docente de calificaciones por trimestres, control de asistencia y analítica de alerta temprana para la prevención de la deserción escolar.",
   keywords: [

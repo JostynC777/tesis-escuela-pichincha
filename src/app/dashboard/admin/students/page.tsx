@@ -480,9 +480,15 @@ export default function StudentManagementPage() {
   const handleDeleteStudent = async () => {
     if (!studentToDelete) return;
     try {
-      const { error } = await supabase.from("estudiantes").delete().eq("id", studentToDelete.id);
+      const { error } = await (supabase.from("estudiantes") as any)
+        .update({
+          eliminado_en: new Date().toISOString(),
+          eliminado_por: (await supabase.auth.getUser()).data?.user?.id || null,
+          activo: false,
+        })
+        .eq("id", studentToDelete.id);
       if (error) throw error;
-      showToast(`Estudiante ${studentToDelete.apellidos} eliminado`, "info");
+      showToast(`Estudiante ${studentToDelete.apellidos} enviado a la Papelera`, "info");
       setShowDeleteModal(false);
       setStudentToDelete(null);
       await fetchData();

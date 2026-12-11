@@ -86,13 +86,13 @@ export function StudentIdCardModal({ student, onClose }: StudentIdCardModalProps
                 <span>MINISTERIO DE EDUCACIÓN, DEPORTE Y CULTURA</span>
               </div>
               <h4 className="text-xs font-black tracking-wider uppercase text-white">
-                Escuela de Educacion Basica
+                Unidad Educativa &quot;Pichincha&quot;
               </h4>
               <h2 className="text-sm font-extrabold tracking-tight text-amber-300 uppercase">
                 &ldquo;Pichincha&rdquo;
               </h2>
               <p className="text-[9px] text-blue-200/90 font-medium">
-                Parroquia Rural Lloa • AMIE 17H01429
+                Parroquia Rural Lloa • AMIE 17H01836
               </p>
             </div>
 
@@ -284,8 +284,8 @@ export function BatchCarnetPrintView({ students, cursoNombre, onClose }: BatchCa
               </div>
 
               <div className="bg-slate-100 px-3 py-1 text-[8px] text-slate-500 flex justify-between border-t border-slate-200">
-                <span>AMIE: 17H01429</span>
-                <span>Distrito 17D01</span>
+                <span>AMIE: 17H01836</span>
+                <span>Distrito 17D06</span>
               </div>
             </div>
           ))}

@@ -805,12 +805,22 @@ export default function PlanificacionesSemanalesPage() {
                   href={activeDriveContext.folderUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm transition-colors"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Abrir / Subir en Google Drive</span>
                 </a>
               )}
+
+              <a
+                href="https://drive.google.com/drive/folders/1r9sBbvlDxGosC6foWmGYxtGHWNrJvIbk"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition-colors"
+              >
+                <FolderOpen className="w-4 h-4" />
+                <span>Drive Formatos Institucionales</span>
+              </a>
             </div>
           </div>
 

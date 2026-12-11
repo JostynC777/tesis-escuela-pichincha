@@ -28,7 +28,7 @@ export function Footer() {
             </p>
             <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
               <ShieldCheck className="w-4 h-4" />
-              <span>Código AMIE: 17H01429 • Circuito Lloa</span>
+              <span>Código AMIE: 17H01836 • Zona 9 • Distrito 17D06</span>
             </div>
           </div>
 
@@ -107,7 +107,7 @@ export function Footer() {
               </li>
               <li className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>(02) 287-3104 / Distrito 17D01</span>
+                <span>Tel: 3816134 • 17h01836@gmail.com / Pichinchalloa@yahoo.es</span>
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-amber-400 shrink-0" />
@@ -121,7 +121,7 @@ export function Footer() {
         {/* Bottom Bar */}
         <div className="mt-12 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div>
-            © {new Date().getFullYear()} Escuela de Educación Básica &quot;Pichincha&quot;. Ministerio de Educación, Deporte y Cultura del Ecuador.
+            © {new Date().getFullYear()} Unidad Educativa &quot;Pichincha&quot;. Ministerio de Educación, Deporte y Cultura del Ecuador.
           </div>
           <div className="flex items-center gap-1 text-slate-400">
             <span>Al servicio de la niñez rural de Lloa</span>
