@@ -54,14 +54,11 @@ export default function HorariosClasesPage() {
 
   const [activeTab, setActiveTab] = useState<"estudiantes" | "docente">("estudiantes");
   const [horarios, setHorarios] = useState<HorarioRow[]>([]);
-  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
   const [selectedHorario, setSelectedHorario] = useState<HorarioRow | null>(null);
 
-  // Modal subir / reemplazar
   const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
   const [editingHorario, setEditingHorario] = useState<HorarioRow | null>(null);
   const [formTipo, setFormTipo] = useState<"estudiantes" | "docente">("estudiantes");
-  const [formDocenteId, setFormDocenteId] = useState<string>("");
   const [formTitulo, setFormTitulo] = useState<string>("");
   const [formFile, setFormFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -78,6 +75,9 @@ export default function HorariosClasesPage() {
     roleLoaded &&
     (userRole === "directora" || userRole === "admin" || userRole === "rectorado");
 
+  const canSeeTeachersSchedule =
+    roleLoaded && (isDirective || userRole === "docente");
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
@@ -87,70 +87,51 @@ export default function HorariosClasesPage() {
       setCurrentUserId(scope.profileId);
       setRoleLoaded(true);
 
-      const directive =
-        normRole === "directora" || normRole === "admin" || normRole === "rectorado";
+      const canViewDocente =
+        normRole === "directora" ||
+        normRole === "admin" ||
+        normRole === "rectorado" ||
+        normRole === "docente";
 
-      // Fail-closed: si no es directivo, forzar pestaña estudiantes y nunca consultar horarios docentes
-      if (!directive) {
+      if (!canViewDocente) {
         setActiveTab("estudiantes");
       }
 
       let horariosQuery = (supabase as any)
         .from("horarios")
-        .select("*, docente:perfiles_usuarios!docente_id(id, nombres_completos)")
+        .select("*")
         .order("created_at", { ascending: false });
 
-      if (!directive) {
+      if (!canViewDocente) {
         horariosQuery = horariosQuery.eq("tipo", "estudiantes");
       }
 
-      const [horariosRes, teachersRes] = await Promise.all([
-        horariosQuery,
-        directive
-          ? supabase
-              .from("perfiles_usuarios")
-              .select("id, nombres_completos")
-              .eq("rol", "docente")
-              .eq("activo", true)
-              .order("nombres_completos")
-          : Promise.resolve(null),
-      ]);
-
+      const horariosRes = await horariosQuery;
       if (horariosRes?.error) throw horariosRes.error;
 
       const list = (horariosRes?.data || []) as HorarioRow[];
       setHorarios(list);
-
-      if (teachersRes?.data) {
-        const tList = teachersRes.data as TeacherOption[];
-        setTeachers(tList);
-        if (tList.length > 0 && !formDocenteId) {
-          setFormDocenteId(tList[0].id);
-        }
-      }
     } catch (err: any) {
-      console.error("Error cargando horarios:", err);
       showToast("Error al cargar horarios: " + (err?.message || ""), "error");
     } finally {
       setLoading(false);
     }
-  }, [formDocenteId]);
+  }, []);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  // Seguridad adicional: si URL trae ?tab=docente o alguien intenta cambiar de pestaña sin ser directivo
   useEffect(() => {
-    if (roleLoaded && !isDirective && activeTab === "docente") {
+    if (roleLoaded && !canSeeTeachersSchedule && activeTab === "docente") {
       setActiveTab("estudiantes");
     }
-  }, [roleLoaded, isDirective, activeTab]);
+  }, [roleLoaded, canSeeTeachersSchedule, activeTab]);
 
   const visibleHorarios = useMemo(() => {
-    const effectiveTab = isDirective ? activeTab : "estudiantes";
+    const effectiveTab = canSeeTeachersSchedule ? activeTab : "estudiantes";
     return horarios.filter((h) => h.tipo === effectiveTab);
-  }, [horarios, activeTab, isDirective]);
+  }, [horarios, activeTab, canSeeTeachersSchedule]);
 
   useEffect(() => {
     if (visibleHorarios.length > 0) {
@@ -169,12 +150,10 @@ export default function HorariosClasesPage() {
     if (existing) {
       setEditingHorario(existing);
       setFormTipo(existing.tipo);
-      setFormDocenteId(existing.docente_id || teachers[0]?.id || "");
       setFormTitulo(existing.titulo);
     } else {
       setEditingHorario(null);
       setFormTipo(activeTab);
-      setFormDocenteId(teachers[0]?.id || "");
       setFormTitulo("");
     }
     setShowUploadModal(true);
@@ -187,10 +166,6 @@ export default function HorariosClasesPage() {
 
     if (!formTitulo.trim()) {
       setFormError("Ingresa un título para el horario.");
-      return;
-    }
-    if (formTipo === "docente" && !formDocenteId) {
-      setFormError("Selecciona el docente al que pertenece este horario.");
       return;
     }
     if (!editingHorario && !formFile) {
@@ -237,7 +212,7 @@ export default function HorariosClasesPage() {
       const payload: any = {
         titulo: formTitulo.trim(),
         tipo: formTipo,
-        docente_id: formTipo === "docente" ? formDocenteId : null,
+        docente_id: null,
         formato,
         archivo_url: archivoUrl,
         archivo_nombre: archivoNombre || formTitulo.trim(),
@@ -336,13 +311,12 @@ export default function HorariosClasesPage() {
         )}
       </div>
 
-      {/* Pestañas */}
       <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm w-fit">
         <button
           type="button"
           onClick={() => setActiveTab("estudiantes")}
           className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
-            activeTab === "estudiantes" || !isDirective
+            activeTab === "estudiantes" || !canSeeTeachersSchedule
               ? "bg-blue-700 text-white shadow-sm"
               : "text-slate-600 hover:bg-slate-100"
           }`}
@@ -351,7 +325,7 @@ export default function HorariosClasesPage() {
           <span>Horario General de Estudiantes</span>
         </button>
 
-        {isDirective && (
+        {canSeeTeachersSchedule && (
           <button
             type="button"
             onClick={() => setActiveTab("docente")}
@@ -362,7 +336,7 @@ export default function HorariosClasesPage() {
             }`}
           >
             <Users className="w-4 h-4" />
-            <span>Horarios por Docente</span>
+            <span>Horario General de Docentes</span>
           </button>
         )}
       </div>
@@ -605,29 +579,9 @@ export default function HorariosClasesPage() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
                 >
                   <option value="estudiantes">Horario General de Estudiantes</option>
-                  <option value="docente">Horario por Docente</option>
+                  <option value="docente">Horario General de Docentes</option>
                 </select>
               </div>
-
-              {formTipo === "docente" && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Docente Asignado: *
-                  </label>
-                  <select
-                    value={formDocenteId}
-                    onChange={(e) => setFormDocenteId(e.target.value)}
-                    required
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
-                  >
-                    {teachers.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.nombres_completos}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
