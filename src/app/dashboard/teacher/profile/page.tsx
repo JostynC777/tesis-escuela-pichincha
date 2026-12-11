@@ -22,6 +22,8 @@ import {
   MessageSquare,
   FolderOpen,
   X,
+  History,
+  RefreshCw,
 } from "lucide-react";
 
 interface MensajeDECEItem {
@@ -62,6 +64,12 @@ export default function TeacherProfilePage() {
     message: string;
   } | null>(null);
   const [sentDeceMessages, setSentDeceMessages] = useState<MensajeDECEItem[]>([]);
+  const [isDocenteRole, setIsDocenteRole] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditTableFilter, setAuditTableFilter] = useState("ALL");
+  const [auditActionFilter, setAuditActionFilter] = useState("ALL");
+  const [teacherAuthId, setTeacherAuthId] = useState<string>("");
 
   const loadSentMessages = useCallback(async (docenteId: string) => {
     if (!docenteId) return;
@@ -81,6 +89,41 @@ export default function TeacherProfilePage() {
     }
   }, []);
 
+  const loadPersonalAuditLogs = useCallback(
+    async (authId: string, profileId: string, correo: string) => {
+      const filters: string[] = [];
+      if (authId) filters.push(`usuario_id.eq.${authId}`);
+      if (profileId && profileId !== authId) filters.push(`usuario_id.eq.${profileId}`);
+      if (correo) filters.push(`usuario_correo.ilike.${correo}`);
+
+      if (filters.length === 0) {
+        setAuditLogs([]);
+        return;
+      }
+
+      setAuditLoading(true);
+      try {
+        const { data, error } = await (supabase as any)
+          .from("historial_auditoria")
+          .select("*")
+          .or(filters.join(","))
+          .order("creado_en", { ascending: false })
+          .limit(100);
+
+        if (!error && Array.isArray(data)) {
+          setAuditLogs(data);
+        } else {
+          setAuditLogs([]);
+        }
+      } catch {
+        setAuditLogs([]);
+      } finally {
+        setAuditLoading(false);
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     async function loadProfile() {
       setLoadingProfile(true);
@@ -96,7 +139,14 @@ export default function TeacherProfilePage() {
         } catch {
         }
 
+        setTeacherAuthId(authUserId);
         const profile = await findPerfilUsuario(authUserId, email);
+        const normRole = String(profile?.rol || scope.rol || "")
+          .trim()
+          .toLowerCase();
+        const isDocente = normRole === "docente";
+        setIsDocenteRole(isDocente);
+
         if (profile) {
           setTeacherProfile(profile);
           const { data: assignData } = await supabase
@@ -105,6 +155,13 @@ export default function TeacherProfilePage() {
             .eq("docente_id", profile.id);
           if (assignData) setTeacherAssignments(assignData);
           await loadSentMessages(profile.id);
+          if (isDocente) {
+            await loadPersonalAuditLogs(
+              authUserId,
+              profile.id,
+              profile.correo || email
+            );
+          }
         }
 
         if (scope.allowedCourseIds === null) {
@@ -575,6 +632,215 @@ export default function TeacherProfilePage() {
           </div>
         </form>
       </div>
+
+      {isDocenteRole && (
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-700 shrink-0">
+                <History className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-slate-900">
+                  Mi Historial de Actividad
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Registro personal de tus últimos 100 cambios en notas, asistencia, planificaciones y alertas.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={auditTableFilter}
+                onChange={(e) => setAuditTableFilter(e.target.value)}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+              >
+                <option value="ALL">Todos los módulos</option>
+                <option value="calificaciones">Notas</option>
+                <option value="asistencias">Asistencia</option>
+                <option value="planificaciones">Planificaciones</option>
+                <option value="alertas_dece">Alertas DECE</option>
+              </select>
+
+              <select
+                value={auditActionFilter}
+                onChange={(e) => setAuditActionFilter(e.target.value)}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+              >
+                <option value="ALL">Todas las acciones</option>
+                <option value="INSERT">Creado</option>
+                <option value="UPDATE">Editado</option>
+                <option value="DELETE">Eliminado</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() =>
+                  loadPersonalAuditLogs(
+                    teacherAuthId,
+                    teacherProfile?.id || "",
+                    teacherProfile?.correo || ""
+                  )
+                }
+                disabled={auditLoading}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${auditLoading ? "animate-spin" : ""}`}
+                />
+                <span>Actualizar</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 overflow-hidden">
+            {auditLoading ? (
+              <div className="p-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-blue-700" />
+                <span>Cargando tu historial de actividad...</span>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                      <th className="py-3 px-4">Fecha y Hora</th>
+                      <th className="py-3 px-4">Módulo / Tabla</th>
+                      <th className="py-3 px-4 text-center">Acción</th>
+                      <th className="py-3 px-4">Detalle del cambio</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(() => {
+                      const filtered = auditLogs.filter((row) => {
+                        const tableName = String(
+                          row.tabla_afectada || row.tabla || ""
+                        ).toLowerCase();
+                        const okTable =
+                          auditTableFilter === "ALL" ||
+                          tableName === auditTableFilter;
+
+                        const actionVal = String(row.accion || "").toUpperCase();
+                        const okAction =
+                          auditActionFilter === "ALL" ||
+                          actionVal === auditActionFilter;
+
+                        return okTable && okAction;
+                      });
+
+                      if (filtered.length === 0) {
+                        return (
+                          <tr>
+                            <td
+                              colSpan={4}
+                              className="py-10 px-4 text-center text-xs text-slate-500"
+                            >
+                              Sin registros de actividad para los filtros seleccionados.
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      const formatModuleLabel = (rawTable: string) => {
+                        const key = rawTable.toLowerCase();
+                        if (key === "calificaciones") return "Notas";
+                        if (key === "asistencias") return "Asistencia";
+                        if (key === "planificaciones") return "Planificaciones";
+                        if (key === "alertas_dece") return "Alertas DECE";
+                        if (key === "mensajes_dece") return "Mensajes DECE";
+                        if (key === "horarios") return "Horarios";
+                        return rawTable || "General";
+                      };
+
+                      const formatActionBadge = (rawAction: string) => {
+                        const act = rawAction.toUpperCase();
+                        if (act === "INSERT") {
+                          return {
+                            label: "Creado",
+                            cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
+                          };
+                        }
+                        if (act === "DELETE") {
+                          return {
+                            label: "Eliminado",
+                            cls: "bg-rose-50 text-rose-700 border-rose-200",
+                          };
+                        }
+                        return {
+                          label: "Editado",
+                          cls: "bg-amber-50 text-amber-800 border-amber-200",
+                        };
+                      };
+
+                      const formatSnapshot = (obj: any) => {
+                        if (!obj || typeof obj !== "object") return "—";
+                        const entries = Object.entries(obj).filter(
+                          ([k]) =>
+                            ![
+                              "id",
+                              "created_at",
+                              "updated_at",
+                              "acta_datos",
+                            ].includes(k)
+                        );
+                        if (entries.length === 0) return "—";
+                        return entries
+                          .slice(0, 6)
+                          .map(([k, v]) => `${k}: ${v === null ? "null" : String(v)}`)
+                          .join(" • ");
+                      };
+
+                      return filtered.map((row) => {
+                        const timestamp = row.creado_en || row.created_at;
+                        const tableName = String(row.tabla_afectada || row.tabla || "");
+                        const actionInfo = formatActionBadge(String(row.accion || "UPDATE"));
+
+                        return (
+                          <tr key={row.id} className="hover:bg-slate-50 align-top">
+                            <td className="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                              {timestamp
+                                ? new Date(timestamp).toLocaleString("es-EC")
+                                : "—"}
+                            </td>
+                            <td className="py-3 px-4 font-bold text-slate-800 whitespace-nowrap">
+                              {formatModuleLabel(tableName)}
+                            </td>
+                            <td className="py-3 px-4 text-center whitespace-nowrap">
+                              <span
+                                className={`inline-block px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${actionInfo.cls}`}
+                              >
+                                {actionInfo.label}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-[11px] text-slate-600 space-y-1 max-w-md">
+                              {row.datos_anteriores && (
+                                <p className="text-rose-700 break-words">
+                                  <span className="font-bold">Anterior:</span>{" "}
+                                  {formatSnapshot(row.datos_anteriores)}
+                                </p>
+                              )}
+                              {row.datos_nuevos && (
+                                <p className="text-emerald-700 break-words">
+                                  <span className="font-bold">Nuevo:</span>{" "}
+                                  {formatSnapshot(row.datos_nuevos)}
+                                </p>
+                              )}
+                              {!row.datos_anteriores && !row.datos_nuevos && (
+                                <span>—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
