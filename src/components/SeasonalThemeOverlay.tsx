@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { HollyCornerBadge } from "@/components/SantaHatBadge";
 
 export type SeasonalThemeKey =
   | "ninguno"
@@ -41,23 +43,7 @@ export function resolveAutomaticEcuadorTheme(): SeasonalThemeKey {
   return "ninguno";
 }
 
-const SNOWFLAKES = [
-  { left: "4%", delay: "0s", duration: "11s", size: 6 },
-  { left: "12%", delay: "2.5s", duration: "13s", size: 5 },
-  { left: "21%", delay: "1s", duration: "10s", size: 7 },
-  { left: "30%", delay: "4s", duration: "14s", size: 5 },
-  { left: "39%", delay: "0.5s", duration: "12s", size: 6 },
-  { left: "48%", delay: "3.2s", duration: "11s", size: 4 },
-  { left: "57%", delay: "1.8s", duration: "13.5s", size: 6 },
-  { left: "66%", delay: "5s", duration: "12s", size: 5 },
-  { left: "75%", delay: "2.1s", duration: "10.5s", size: 7 },
-  { left: "84%", delay: "3.7s", duration: "14s", size: 5 },
-  { left: "92%", delay: "0.9s", duration: "11.5s", size: 6 },
-];
-
-const GARLAND_LIGHTS = Array.from({ length: 28 }, (_, i) => i);
-
-export function SeasonalThemeOverlay() {
+export function useActiveSeasonalTheme(): SeasonalThemeKey {
   const [modo, setModo] = useState<SeasonalThemeMode>("automatico");
   const [temaManual, setTemaManual] = useState<SeasonalThemeKey>("ninguno");
 
@@ -75,8 +61,7 @@ export function SeasonalThemeOverlay() {
         setModo(m === "manual" ? "manual" : "automatico");
         setTemaManual(t as SeasonalThemeKey);
       }
-    } catch {
-    }
+    } catch {}
   }, []);
 
   useEffect(() => {
@@ -88,10 +73,30 @@ export function SeasonalThemeOverlay() {
     }
   }, [loadThemeConfig]);
 
-  const activeTheme: SeasonalThemeKey = useMemo(() => {
+  return useMemo(() => {
     if (modo === "manual") return temaManual;
     return resolveAutomaticEcuadorTheme();
   }, [modo, temaManual]);
+}
+
+const SNOWFLAKES = [
+  { left: "4%", delay: "0s", duration: "11s", size: 6 },
+  { left: "12%", delay: "2.5s", duration: "13s", size: 5 },
+  { left: "21%", delay: "1s", duration: "10s", size: 7 },
+  { left: "30%", delay: "4s", duration: "14s", size: 5 },
+  { left: "39%", delay: "0.5s", duration: "12s", size: 6 },
+  { left: "48%", delay: "3.2s", duration: "11s", size: 4 },
+  { left: "57%", delay: "1.8s", duration: "13.5s", size: 6 },
+  { left: "66%", delay: "5s", duration: "12s", size: 5 },
+  { left: "75%", delay: "2.1s", duration: "10.5s", size: 7 },
+  { left: "84%", delay: "3.7s", duration: "14s", size: 5 },
+  { left: "92%", delay: "0.9s", duration: "11.5s", size: 6 },
+];
+
+export function SeasonalThemeOverlay() {
+  const pathname = usePathname();
+  const activeTheme = useActiveSeasonalTheme();
+  const isDashboard = Boolean(pathname?.startsWith("/dashboard"));
 
   if (activeTheme === "ninguno") return null;
 
@@ -119,41 +124,16 @@ export function SeasonalThemeOverlay() {
                 opacity: 0;
               }
             }
-            @keyframes sgaTwinkle {
-              0%, 100% { opacity: 0.45; transform: scale(0.95); }
-              50% { opacity: 1; transform: scale(1.15); }
-            }
           `}</style>
 
-          <div className="w-full h-1.5 bg-gradient-to-r from-emerald-700 via-rose-600 to-emerald-700 opacity-85" />
-
-          <div className="w-full flex items-center justify-between px-4 pt-1">
-            {GARLAND_LIGHTS.map((idx) => {
-              const colorClass =
-                idx % 4 === 0
-                  ? "bg-rose-500 shadow-rose-400/60"
-                  : idx % 4 === 1
-                  ? "bg-amber-400 shadow-amber-300/60"
-                  : idx % 4 === 2
-                  ? "bg-emerald-500 shadow-emerald-400/60"
-                  : "bg-sky-400 shadow-sky-300/60";
-              return (
-                <span
-                  key={idx}
-                  style={{
-                    animation: `sgaTwinkle ${2 + (idx % 3) * 0.6}s ease-in-out ${(idx % 5) * 0.25}s infinite`,
-                  }}
-                  className={`w-1.5 h-1.5 rounded-full shadow-sm ${colorClass}`}
-                />
-              );
-            })}
-          </div>
-
-          <div className="flex justify-center mt-1.5">
-            <div className="px-3.5 py-1 rounded-full bg-emerald-900/85 text-amber-100 border border-amber-300/40 text-[10px] font-bold tracking-wide shadow-sm backdrop-blur-sm">
-              Felices Fiestas • Unidad Educativa Pichincha
+          {!isDashboard && (
+            <div className="flex justify-center pt-2">
+              <div className="relative inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#2E614B] text-white border border-[#F59E0B] text-[10px] font-bold tracking-wide shadow-sm">
+                <span>Felices Fiestas • Unidad Educativa Pichincha</span>
+                <HollyCornerBadge className="w-4 h-4 -mr-1 shrink-0" />
+              </div>
             </div>
-          </div>
+          )}
 
           {SNOWFLAKES.map((flake, i) => (
             <span

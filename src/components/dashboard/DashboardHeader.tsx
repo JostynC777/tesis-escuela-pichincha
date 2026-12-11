@@ -6,6 +6,12 @@ import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario, getUserCourseScope } from "@/lib/roleScope";
 import { useToast } from "@/components/dashboard/ToastContext";
 import { translateSupabaseError } from "@/lib/errorMessages";
+import { useActiveSeasonalTheme } from "@/components/SeasonalThemeOverlay";
+import {
+  ChristmasGarlandHeader,
+  HollyCornerBadge,
+  SantaHatBadge,
+} from "@/components/SantaHatBadge";
 import {
   Menu,
   Bell,
@@ -64,6 +70,8 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { showToast } = useToast();
+  const seasonalTheme = useActiveSeasonalTheme();
+  const isChristmas = seasonalTheme === "navidad";
 
   const [currentTime, setCurrentTime] = useState<string>("");
   const [currentDate, setCurrentDate] = useState<string>("");
@@ -484,40 +492,62 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-30 h-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between relative">
-      <div className="absolute top-0 left-0 right-0 h-[3px] crest-accent-bar print:hidden" />
-      {/* Left: Mobile hamburger & title */}
-      <div className="flex items-center gap-3">
-        {!isStudent && (
-          <button
-            onClick={onToggleMobileMenu}
-            aria-label="Abrir menú"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 md:hidden"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-        )}
+    <header
+      className={`sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 relative ${
+        isChristmas
+          ? "pt-5 pb-3 flex flex-col gap-2"
+          : "h-20 flex items-center justify-between"
+      }`}
+    >
+      {isChristmas ? (
+        <ChristmasGarlandHeader />
+      ) : (
+        <div className="absolute top-0 left-0 right-0 h-[3px] crest-accent-bar print:hidden" />
+      )}
 
-        <img
-          src="/logos/escudo-pichincha.png"
-          alt='Escudo Unidad Educativa "Pichincha"'
-          className="h-9 w-9 object-contain shrink-0"
-        />
-
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2 text-[11px] text-slate-400 font-bold uppercase tracking-wider">
-            <span>Unidad Educativa &quot;Pichincha&quot;</span>
-            <span>/</span>
-            <span className="text-blue-700 font-bold">Lloa</span>
+      {isChristmas && (
+        <div className="w-full flex justify-center print:hidden">
+          <div className="relative inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full bg-[#2E614B] text-white border border-[#F59E0B] text-[10px] font-bold tracking-wide shadow-xs">
+            <span>Felices Fiestas • Unidad Educativa Pichincha</span>
+            <HollyCornerBadge className="w-4 h-4 -mr-1 shrink-0" />
           </div>
-          <h2 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
-            {getPageTitle()}
-          </h2>
         </div>
-      </div>
+      )}
 
-      {/* Right controls */}
-      <div className="flex items-center gap-3">
+      <div className="w-full flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          {!isStudent && (
+            <button
+              onClick={onToggleMobileMenu}
+              aria-label="Abrir menú"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 md:hidden shrink-0"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+
+          <div className="relative shrink-0">
+            <img
+              src="/logos/escudo-pichincha.png"
+              alt='Escudo Unidad Educativa "Pichincha"'
+              className="h-9 w-9 object-contain shrink-0"
+            />
+            {isChristmas && <SantaHatBadge />}
+          </div>
+
+          <div className="flex flex-col min-w-0">
+            <div className="flex items-center gap-2 text-[11px] text-slate-400 font-bold uppercase tracking-wider truncate">
+              <span>Unidad Educativa &quot;Pichincha&quot;</span>
+              <span>/</span>
+              <span className="text-blue-700 font-bold">Lloa</span>
+            </div>
+            <h2 className="text-xs sm:text-sm lg:text-base font-extrabold text-slate-900 tracking-tight truncate">
+              {getPageTitle()}
+            </h2>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
         {/* Quick Role Switcher pills visible only for admin/rectorado/directora */}
         {isDirective && (
           <div className="hidden lg:flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs">
@@ -557,13 +587,12 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
           </div>
         )}
 
-        {/* Live Clock (oculto para vista exclusiva estudiante) */}
         {!isStudent && (
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-slate-600">
-            <Clock className="w-3.5 h-3.5 text-blue-700" />
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#E2E8F0] text-xs font-medium text-slate-700 whitespace-nowrap shrink-0 shadow-xs">
+            <Clock className="w-3.5 h-3.5 text-[#103B8C] shrink-0" />
             <span>{currentTime || "08:15 a. m."}</span>
             <span className="text-slate-300">|</span>
-            <span className="text-slate-600">{currentDate}</span>
+            <span className="text-slate-700">{currentDate}</span>
           </div>
         )}
 
@@ -802,17 +831,20 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                 {activeUser.role}
               </span>
             </div>
-            {activeUser.avatarUrl ? (
-              <img
-                src={activeUser.avatarUrl}
-                alt={activeUser.name}
-                className="w-9 h-9 rounded-full object-cover border border-slate-200 shadow-sm shrink-0"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-xl bg-blue-700 text-white font-bold text-xs flex items-center justify-center shadow-sm select-none">
-                {getInitials(activeUser.name)}
-              </div>
-            )}
+            <div className="relative shrink-0">
+              {activeUser.avatarUrl ? (
+                <img
+                  src={activeUser.avatarUrl}
+                  alt={activeUser.name}
+                  className="w-9 h-9 rounded-full object-cover border border-slate-200 shadow-sm shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-[#103B8C] text-white font-bold text-xs flex items-center justify-center shadow-sm select-none">
+                  {getInitials(activeUser.name)}
+                </div>
+              )}
+              {isChristmas && <SantaHatBadge />}
+            </div>
             <MoreVertical className="w-4 h-4 text-slate-500" />
           </button>
 
@@ -889,8 +921,8 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
           )}
         </div>
       </div>
+      </div>
 
-      {/* Modal: Cambiar Contraseña */}
       {showPasswordModal && !isStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">

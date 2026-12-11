@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { findPerfilUsuario } from "@/lib/roleScope";
+import { useActiveSeasonalTheme } from "@/components/SeasonalThemeOverlay";
+import { SantaHatBadge } from "@/components/SantaHatBadge";
 
 function getInitials(name: string | undefined | null): string {
   if (!name) return "DOC";
@@ -40,6 +42,7 @@ interface DashboardSidebarProps {
 
 export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebarProps) {
   const pathname = usePathname();
+  const isChristmas = useActiveSeasonalTheme() === "navidad";
   const [activeUser, setActiveUser] = useState<{
     name: string;
     role: string;
@@ -216,16 +219,20 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="h-[3px] w-full crest-accent-bar shrink-0 print:hidden" />
+        {!isChristmas && (
+          <div className="h-[3px] w-full crest-accent-bar shrink-0 print:hidden" />
+        )}
         <div className="flex-1 overflow-y-auto">
-          {/* Logo Brand */}
           <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 bg-slate-50/70">
             <Link href="/dashboard" onClick={onCloseMobile} className="flex items-center gap-3 group">
-              <img
-                src="/logos/escudo-pichincha.png"
-                alt='Escudo Unidad Educativa "Pichincha"'
-                className="h-10 w-10 object-contain shrink-0"
-              />
+              <div className="relative shrink-0">
+                <img
+                  src="/logos/escudo-pichincha.png"
+                  alt='Escudo Unidad Educativa "Pichincha"'
+                  className="h-10 w-10 object-contain shrink-0"
+                />
+                {isChristmas && <SantaHatBadge />}
+              </div>
               <div className="flex flex-col">
                 <span className="text-sm font-extrabold text-slate-900 tracking-tight leading-tight">
                   Unidad Educativa &quot;Pichincha&quot;
@@ -299,20 +306,24 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
             <span className="text-[10px] text-slate-400 font-mono">Web</span>
           </Link>
 
-          {/* User card */}
           <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              {activeUser.avatarUrl ? (
-                <img
-                  src={activeUser.avatarUrl}
-                  alt={activeUser.name}
-                  className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs shrink-0">
-                  {getInitials(activeUser.name)}
-                </div>
-              )}
+            <div className="flex items-center gap-2.5 overflow-visible min-w-0">
+              <div className="relative shrink-0">
+                {activeUser.avatarUrl ? (
+                  <img
+                    src={activeUser.avatarUrl}
+                    alt={activeUser.name}
+                    className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs shrink-0">
+                    {getInitials(activeUser.name)}
+                  </div>
+                )}
+                {isChristmas && (
+                  <SantaHatBadge className="absolute -top-2 -right-1.5 w-5 h-4 rotate-12 pointer-events-none select-none print:hidden" />
+                )}
+              </div>
               <div className="overflow-hidden">
                 <span className="text-xs font-bold text-slate-900 block truncate">
                   {activeUser.name}
