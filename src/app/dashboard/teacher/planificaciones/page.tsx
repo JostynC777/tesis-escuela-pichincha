@@ -42,6 +42,7 @@ interface PlanificacionSemana {
   etiqueta_semana?: string | null;
   titulo: string;
   titulo_tema?: string | null;
+  contenido_resumen?: string | null;
   resumen?: string | null;
   contenido?: string | null;
   archivo_url: string;
@@ -953,8 +954,14 @@ export default function PlanificacionesSemanalesPage() {
                         </h4>
 
                         {item.archivo_nombre && (
-                          <p className="text-[11px] text-slate-500 mt-1 truncate">
+                          <p className="text-[11px] font-semibold text-slate-500 mt-1 truncate">
                             Archivo: {item.archivo_nombre}
+                          </p>
+                        )}
+
+                        {(item.contenido_resumen || item.resumen) && (
+                          <p className="text-[11px] text-slate-600 mt-1.5 line-clamp-2 leading-relaxed">
+                            {item.contenido_resumen || item.resumen}
                           </p>
                         )}
                       </div>
