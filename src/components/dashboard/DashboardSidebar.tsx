@@ -169,6 +169,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       href: "/dashboard/analytics",
       icon: BarChart3,
       badge: "Prevención",
+      adminOnly: true,
     },
     {
       name: "Portal de Familias",

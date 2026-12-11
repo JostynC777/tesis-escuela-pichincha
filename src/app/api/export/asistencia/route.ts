@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
 import * as XLSX from "xlsx";
+import { cargarPlantilla } from "@/lib/excelTemplateLoader";
 
 const MONTH_SHEETS = [
   "ENERO",
@@ -59,18 +58,11 @@ export async function POST(req: NextRequest) {
     const records: { estudiante_id: string; fecha: string; estado: string }[] =
       Array.isArray(body?.records) ? body.records : [];
 
-    const baseDir = path.join(process.cwd(), "public", "formatos_institucionales");
-    let templatePath = path.join(baseDir, "46. FORMATO ASISTENCIA ACTUALIZADA 26-27.xlsx");
-    if (!fs.existsSync(templatePath)) {
-      const files = fs.readdirSync(baseDir);
-      const found = files.find(
-        (f) => f.toUpperCase().includes("FORMATO ASISTENCIA") && f.endsWith(".xlsx")
-      );
-      if (found) {
-        templatePath = path.join(baseDir, found);
-      }
-    }
-    const wb = XLSX.readFile(templatePath, { cellStyles: true });
+    const wb = await cargarPlantilla(
+      "46. FORMATO ASISTENCIA ACTUALIZADA 26-27.xlsx",
+      req.nextUrl.origin,
+      "FORMATO ASISTENCIA"
+    );
     const monthName = MONTH_SHEETS[month] || "DICIEMBRE";
     const sheetName = wb.Sheets[monthName] ? monthName : wb.SheetNames[0];
     const ws = wb.Sheets[sheetName];

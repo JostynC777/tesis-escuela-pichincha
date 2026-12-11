@@ -61,6 +61,8 @@ export default function AnalyticsRiskDashboardPage() {
   const [courses, setCourses] = useState<Curso[]>([]);
   const [students, setStudents] = useState<Estudiante[]>([]);
   const [alertas, setAlertas] = useState<AlertaDECERow[]>([]);
+  const [teacherMessages, setTeacherMessages] = useState<any[]>([]);
+  const [markingMsgId, setMarkingMsgId] = useState<string | null>(null);
   const [subjectChartData, setSubjectChartData] = useState<{ subject: string; promedio: number }[]>([]);
   const [courseAttendanceData, setCourseAttendanceData] = useState<{ curso: string; asistencia: number }[]>([]);
 
@@ -101,6 +103,11 @@ export default function AnalyticsRiskDashboardPage() {
       const scope = await getUserCourseScope();
       setCurrentUserId(scope.profileId);
       setUserRole(scope.rol);
+
+      if (scope.rol === "docente") {
+        window.location.replace("/dashboard/teacher");
+        return;
+      }
 
       const { data: coursesData } = await supabase.from("cursos").select("*").order("orden");
       const allCourses = (coursesData || []) as unknown as Curso[];
@@ -170,6 +177,15 @@ export default function AnalyticsRiskDashboardPage() {
 
       setStudents(stList);
       setAlertas(alertList);
+
+      const { data: msgData } = await (supabase as any)
+        .from("mensajes_dece")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (Array.isArray(msgData)) {
+        setTeacherMessages(msgData);
+      }
 
       // Promedio general + por asignatura + riesgo por estudiante
       let totalSum = 0;
@@ -336,6 +352,25 @@ export default function AnalyticsRiskDashboardPage() {
       return matchesSearch && matchesStatus;
     });
   }, [alertas, searchTerm, statusFilter]);
+
+  const handleMarkTeacherMessageReviewed = async (msgId: string) => {
+    setMarkingMsgId(msgId);
+    try {
+      const { error } = await (supabase as any)
+        .from("mensajes_dece")
+        .update({ estado: "revisado" })
+        .eq("id", msgId);
+      if (error) throw error;
+      setTeacherMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, estado: "revisado" } : m))
+      );
+      showToast("Informe docente marcado como revisado");
+    } catch (err: any) {
+      showToast(err?.message || "No se pudo actualizar el estado", "error");
+    } finally {
+      setMarkingMsgId(null);
+    }
+  };
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -662,6 +697,92 @@ export default function AnalyticsRiskDashboardPage() {
       </div>
 
       {/* Modal Nuevo Comunicado / Reporte DECE */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="text-base font-black text-slate-900">
+              Bandeja de Informes Docentes al DECE ({teacherMessages.length})
+            </h3>
+            <p className="text-xs text-slate-500">
+              Informes y novedades enviados por los docentes desde su perfil institucional.
+            </p>
+          </div>
+        </div>
+
+        {teacherMessages.length === 0 ? (
+          <p className="text-xs text-slate-500 py-4 text-center">
+            No existen informes docentes recibidos en la bandeja DECE.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
+                  <th className="py-3 px-3">Fecha</th>
+                  <th className="py-3 px-3">Docente</th>
+                  <th className="py-3 px-3">Estudiante</th>
+                  <th className="py-3 px-3">Asunto y Detalle</th>
+                  <th className="py-3 px-3 text-center">Estado</th>
+                  <th className="py-3 px-3 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {teacherMessages.map((msg) => (
+                  <tr key={msg.id} className="hover:bg-slate-50">
+                    <td className="py-3 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                      {msg.created_at
+                        ? new Date(msg.created_at).toLocaleString("es-EC")
+                        : "—"}
+                    </td>
+                    <td className="py-3 px-3 font-bold text-slate-900">
+                      {msg.docente_nombre || "Docente"}
+                    </td>
+                    <td className="py-3 px-3 text-slate-700">
+                      {msg.estudiante_nombre || "General del curso"}
+                    </td>
+                    <td className="py-3 px-3 max-w-md">
+                      <span className="font-bold text-slate-900 block">
+                        {msg.asunto}
+                      </span>
+                      <span className="text-[11px] text-slate-600">{msg.detalle}</span>
+                    </td>
+                    <td className="py-3 px-3 text-center">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                          msg.estado === "revisado"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {msg.estado || "pendiente"}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      {msg.estado !== "revisado" ? (
+                        <button
+                          type="button"
+                          disabled={markingMsgId === msg.id}
+                          onClick={() => handleMarkTeacherMessageReviewed(msg.id)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-50"
+                        >
+                          {markingMsgId === msg.id
+                            ? "Guardando..."
+                            : "Marcar revisado"}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-emerald-700">
+                          Revisado
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {showNewAlertModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">

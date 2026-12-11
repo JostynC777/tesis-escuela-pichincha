@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
 import * as XLSX from "xlsx";
+import { cargarPlantilla } from "@/lib/excelTemplateLoader";
 
 interface GradeExportRow {
   studentName: string;
@@ -30,20 +29,6 @@ function selectGradesTemplateFile(nivel?: string): string {
   return "34. FORMATO NOTAS BASICA MEDIA 26-27.xlsx";
 }
 
-function resolveGradesTemplatePath(nivel?: string): string {
-  const baseDir = path.join(process.cwd(), "public", "formatos_institucionales");
-  const preferred = selectGradesTemplateFile(nivel);
-  const preferredPath = path.join(baseDir, preferred);
-  if (fs.existsSync(preferredPath)) {
-    return preferredPath;
-  }
-  const files = fs.readdirSync(baseDir);
-  const fallback =
-    files.find((f) => f.toUpperCase().includes("FORMATO NOTAS") && f.endsWith(".xlsx")) ||
-    "34. FORMATO NOTAS BASICA ELEMENTAL 26-27.xlsx";
-  return path.join(baseDir, fallback);
-}
-
 function setCellValue(
   ws: XLSX.WorkSheet,
   ref: string,
@@ -69,9 +54,12 @@ export async function POST(req: NextRequest) {
     const trimestre = Number(body?.trimestre || 1);
     const rows: GradeExportRow[] = Array.isArray(body?.rows) ? body.rows : [];
 
-    const templatePath = resolveGradesTemplatePath(nivel);
-
-    const wb = XLSX.readFile(templatePath, { cellStyles: true });
+    const templateName = selectGradesTemplateFile(nivel);
+    const wb = await cargarPlantilla(
+      templateName,
+      req.nextUrl.origin,
+      "FORMATO NOTAS"
+    );
     const sheetMap: Record<number, string> = {
       1: "1er TRIMESTRE",
       2: "2do TRIMESTRE",

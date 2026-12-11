@@ -1110,11 +1110,46 @@ export function BajoDesempenoActaPanel({
         </div>
       </form>
 
-      {/* PLANTILLA FORMAL DE IMPRESIÓN (@media print) */}
       <div className="hidden print:block print-only-acta text-black text-[11px] leading-snug space-y-4">
-        <div className="border-2 border-black p-3 text-center">
-          <p className="font-bold uppercase text-xs">{form.institucion}</p>
-          <p className="font-bold uppercase text-sm mt-0.5">
+        <table className="w-full border-collapse border-2 border-black">
+          <tbody>
+            <tr>
+              <td className="border border-black p-2 w-24 text-center align-middle">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logos/escudo-pichincha.png"
+                  alt="Escudo Unidad Educativa Pichincha"
+                  className="w-16 h-16 object-contain mx-auto"
+                />
+              </td>
+              <td className="border border-black p-2 text-center align-middle">
+                <p className="font-bold uppercase text-xs tracking-wide">
+                  UNIDAD EDUCATIVA &ldquo;PICHINCHA&rdquo;
+                </p>
+                <p className="text-[10px] font-semibold mt-0.5">
+                  ZONA: 9 &nbsp;&nbsp; DISTRITO 17D06 &nbsp;&nbsp; AMIE: 17H01836
+                </p>
+                <p className="text-[10px] mt-0.5">
+                  CORREO: 17h01836@gmail.com / Pichinchalloa@yahoo.es &nbsp;&nbsp; TELÉFONO: 3816134
+                </p>
+                <p className="text-[10px] italic mt-0.5">
+                  &ldquo;Enseñar y aprender con amor, para transformar la educación&rdquo;
+                </p>
+              </td>
+              <td className="border border-black p-2 w-28 text-center align-middle">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logos/logo-mineduc.png"
+                  alt="Ministerio de Educación, Deporte y Cultura"
+                  className="w-24 h-16 object-contain mx-auto"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="border border-black p-2 text-center bg-gray-50">
+          <p className="font-bold uppercase text-xs">
             RUTA ALERTA TEMPRANA POR BAJO DESEMPEÑO ({form.numero_alerta})
           </p>
           <p className="text-[10px] mt-0.5">

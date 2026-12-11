@@ -455,7 +455,7 @@ export default function DashboardHubPage() {
         })}
       </div>
 
-      {/* Quick Overview Metrics (Real-time Supabase) */}
+      {!isDocente && (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
           <span className="text-[11px] text-slate-500 font-bold block mb-1">
@@ -559,6 +559,7 @@ export default function DashboardHubPage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
 import { Curso, Asignatura } from "@/types/database.types";
-import { DynamicQRGenerator } from "@/components/dashboard/DynamicQRGenerator";
 import { GradeEditorModal, StudentGradeRecord } from "@/components/dashboard/GradeEditorModal";
 import { EarlyWarningBadge } from "@/components/dashboard/EarlyWarningBadge";
 import { formatGrade, getMinEducGradeScale } from "@/lib/utils";
@@ -465,12 +464,6 @@ export default function TeacherGradesDashboardPage() {
           </div>
         </div>
       </div>
-
-      <DynamicQRGenerator
-        courseId={currentClass?.id}
-        classNameTitle={currentClass?.nombre || "Curso"}
-        classCode={currentClass?.nombre || "PICHINCHA"}
-      />
 
       <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-5">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">

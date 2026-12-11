@@ -1,230 +1,148 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { findPerfilUsuario } from "@/lib/roleScope";
+import { findPerfilUsuario, getUserCourseScope } from "@/lib/roleScope";
+import { Estudiante } from "@/types/database.types";
 import {
   User,
-  FileText,
-  Download,
-  ExternalLink,
-  Eye,
-  BookOpen,
-  GraduationCap,
   School,
-  Calendar,
-  Sparkles,
-  CheckCircle2,
-  FolderOpen,
-  FileCheck,
-  Search,
-  Filter,
-  ArrowLeft,
   Mail,
-  Phone,
   ShieldCheck,
   Clock,
-  Layers,
-  ChevronRight,
-  Maximize2,
-  Share2,
-  Minimize2,
   Loader2,
   KeyRound,
+  Eye,
   EyeOff,
   Lock,
+  CheckCircle2,
   AlertCircle,
+  Send,
+  MessageSquare,
+  FolderOpen,
+  X,
 } from "lucide-react";
 
-// ============================================================================
-// DATA CONTRACTS & MOCK DATA
-// ============================================================================
-
-interface DocumentoPlanificacion {
+interface MensajeDECEItem {
   id: string;
-  titulo: string;
-  subtitulo: string;
-  periodo: string;
-  categoria: "Planificación Semanal" | "Microplanificación" | "Adaptación" | "Evidencias";
-  url: string;
-  extension: "pdf" | "docx";
-  tamano: string;
-  fechaModificacion: string;
-  insumosClave: string[];
-}
-
-// Mock Data: Recursos y Planificaciones de la MSc. Laura Simbaña (Escuela Pichincha - Lloa)
-// Documentos vectoriales limpios priorizados al inicio, escaneados relegados al final
-const DOCUMENTOS_DOCENTE: DocumentoPlanificacion[] = [
-  {
-    id: "doc-03",
-    titulo: "Semana 6 - Planificación Inicial 1",
-    subtitulo: "Convivencia armónica, hábitos de higiene y rondas",
-    periodo: "Semana 6",
-    categoria: "Planificación Semanal",
-    url: "/documentos/semana_6_inicial.pdf",
-    extension: "pdf",
-    tamano: "522 KB",
-    fechaModificacion: "06 Oct 2026",
-    insumosClave: ["Juego-trabajo", "Pictogramas escolares"],
-  },
-  {
-    id: "doc-04",
-    titulo: "Semana 7 - Mi entorno y mi familia",
-    subtitulo: "Reconocimiento de la familia y el hogar en Lloa",
-    periodo: "Semana 7",
-    categoria: "Planificación Semanal",
-    url: "/documentos/semana_7_inicial.pdf",
-    extension: "pdf",
-    tamano: "562 KB",
-    fechaModificacion: "13 Oct 2026",
-    insumosClave: ["Árbol genealógico", "Colores primarios"],
-  },
-  {
-    id: "doc-05",
-    titulo: "Semana 8 - Los animalitos del páramo",
-    subtitulo: "Fauna autóctona de Lloa, respeto animal y sonidos",
-    periodo: "Semana 8",
-    categoria: "Planificación Semanal",
-    url: "/documentos/semana_8_inicial.pdf",
-    extension: "pdf",
-    tamano: "519 KB",
-    fechaModificacion: "20 Oct 2026",
-    insumosClave: ["Discriminación auditiva", "Cuidado de la naturaleza"],
-  },
-  {
-    id: "doc-06",
-    titulo: "Semana 9 - Descubriendo las figuras geométricas",
-    subtitulo: "Nociones espaciales, círculo, cuadrado y cuantificadores",
-    periodo: "Semana 9",
-    categoria: "Planificación Semanal",
-    url: "/documentos/semana_9_inicial.pdf",
-    extension: "pdf",
-    tamano: "537 KB",
-    fechaModificacion: "27 Oct 2026",
-    insumosClave: ["Nociones temporales", "Trazos preparatorios"],
-  },
-  {
-    id: "doc-07",
-    titulo: "Semana 10 - Mi alimentación saludable",
-    subtitulo: "Frutas, verduras y consumo de la colación escolar MINEDEC",
-    periodo: "Semana 10",
-    categoria: "Planificación Semanal",
-    url: "/documentos/semana_10_inicial.pdf",
-    extension: "pdf",
-    tamano: "473 KB",
-    fechaModificacion: "03 Nov 2026",
-    insumosClave: ["Nutrición infantil", "Lavado de manos"],
-  },
-  {
-    id: "doc-08",
-    titulo: "Semana 11 - Tradiciones y juegos de mi pueblo",
-    subtitulo: "Juegos tradicionales y rondas populares de la parroquia",
-    periodo: "Semana 11",
-    categoria: "Planificación Semanal",
-    url: "/documentos/semana_11_inicial.pdf",
-    extension: "pdf",
-    tamano: "517 KB",
-    fechaModificacion: "10 Nov 2026",
-    insumosClave: ["Identidad andina", "Expresión musical lúdica"],
-  },
-  {
-    id: "doc-01",
-    titulo: "Planificación Trimestral Inicial y Preparatoria",
-    subtitulo: "Experiencias de aprendizaje integradas para el 1er Trimestre (documento escaneado)",
-    periodo: "1er Trimestre 2026-2027",
-    categoria: "Microplanificación",
-    url: "/documentos/planificacion_laura_simbana.pdf",
-    extension: "pdf",
-    tamano: "14.3 MB",
-    fechaModificacion: "24 Oct 2026",
-    insumosClave: ["Ámbitos de desarrollo", "Destrezas con criterio", "Rincón de lectura lúdica"],
-  },
-  {
-    id: "doc-02",
-    titulo: "Semana 6 - ¡Así soy yo!",
-    subtitulo: "Identidad personal, autonomía y expresión corporal (documento escaneado)",
-    periodo: "Semana 6",
-    categoria: "Planificación Semanal",
-    url: "/documentos/semana_6_asi_soy_yo.pdf",
-    extension: "pdf",
-    tamano: "14.3 MB",
-    fechaModificacion: "06 Oct 2026",
-    insumosClave: ["Esquema corporal", "Rondas infantiles andinas", "Motricidad fina"],
-  },
-];
-
-function formatCursoSinParalelo(rawCourse: string | undefined | null): string {
-  if (!rawCourse) return "No Asignado";
-  return rawCourse
-    .replace(/\s*-\s*paralelo\s*[a-z0-9]/i, "")
-    .replace(/\s*-\s*[a-z0-9]$/i, "")
-    .replace(/\s+[a-z]$/i, "")
-    .trim();
-}
-
-function getInitials(name: string | undefined | null): string {
-  if (!name) return "DOC";
-  const clean = name.replace(/^(msc\.|lic\.|ing\.|lcda\.|dr\.|dra\.|prof\.)\s+/i, "").trim();
-  const parts = clean.split(" ").filter(Boolean);
-  if (parts.length === 0) return "DOC";
-  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-interface DocenteProfile {
-  id: string;
-  nombres_completos: string;
-  correo: string;
-  rol: string;
-  cargo?: string | null;
-  telefono?: string | null;
-  titulo_academico?: string | null;
-  activo?: boolean;
-}
-
-interface DocenteAssignmentShort {
-  id: string;
-  materia: string;
-  grado_paralelo: string;
+  docente_id: string;
+  docente_nombre: string;
+  estudiante_id: string | null;
+  estudiante_nombre: string | null;
+  curso_id: string | null;
+  asunto: string;
+  detalle: string;
+  estado: "pendiente" | "revisado" | string;
+  created_at: string;
 }
 
 export default function TeacherProfilePage() {
-  // Identidad dinámica del docente desde Supabase
-  const [teacherProfile, setTeacherProfile] = useState<DocenteProfile | null>(null);
-  const [teacherAssignments, setTeacherAssignments] = useState<DocenteAssignmentShort[]>([]);
-  const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
-  const [profileError, setProfileError] = useState<string | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [teacherProfile, setTeacherProfile] = useState<any>(null);
+  const [teacherAssignments, setTeacherAssignments] = useState<any[]>([]);
+  const [courseStudents, setCourseStudents] = useState<Estudiante[]>([]);
 
-  // Estado local para el documento activo en el visor iframe
-  const [activeDocument, setActiveDocument] = useState<string>("/documentos/semana_6_inicial.pdf");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("Todas");
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-
-  // Estado para cambio de contraseña propio
-  const [newPassword, setNewPassword] = useState<string>("");
-  const [confirmPassword, setConfirmPassword] = useState<string>("");
-  const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
-  const [updatingPassword, setUpdatingPassword] = useState<boolean>(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [updatingPassword, setUpdatingPassword] = useState(false);
   const [passwordFeedback, setPasswordFeedback] = useState<{
     type: "success" | "error";
     message: string;
   } | null>(null);
 
+  const [showDeceForm, setShowDeceForm] = useState(false);
+  const [deceStudentId, setDeceStudentId] = useState("");
+  const [deceAsunto, setDeceAsunto] = useState("");
+  const [deceDetalle, setDeceDetalle] = useState("");
+  const [sendingDece, setSendingDece] = useState(false);
+  const [deceFeedback, setDeceFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [sentDeceMessages, setSentDeceMessages] = useState<MensajeDECEItem[]>([]);
+
+  const loadSentMessages = useCallback(async (docenteId: string) => {
+    if (!docenteId) return;
+    try {
+      const { data, error } = await (supabase as any)
+        .from("mensajes_dece")
+        .select("*")
+        .eq("docente_id", docenteId)
+        .order("created_at", { ascending: false })
+        .limit(30);
+
+      if (!error && Array.isArray(data)) {
+        setSentDeceMessages(data as MensajeDECEItem[]);
+      }
+    } catch {
+      setSentDeceMessages([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    async function loadProfile() {
+      setLoadingProfile(true);
+      try {
+        const scope = await getUserCourseScope();
+        let authUserId = scope.profileId;
+        let email = scope.email;
+
+        try {
+          const { data: authData } = await supabase.auth.getUser();
+          if (authData?.user?.id) authUserId = authData.user.id;
+          if (authData?.user?.email) email = authData.user.email;
+        } catch {
+        }
+
+        const profile = await findPerfilUsuario(authUserId, email);
+        if (profile) {
+          setTeacherProfile(profile);
+          const { data: assignData } = await supabase
+            .from("docente_asignatura_curso")
+            .select("*, curso:cursos(nombre), asignatura:asignaturas(nombre)")
+            .eq("docente_id", profile.id);
+          if (assignData) setTeacherAssignments(assignData);
+          await loadSentMessages(profile.id);
+        }
+
+        if (scope.allowedCourseIds === null) {
+          const { data: stData } = await supabase
+            .from("estudiantes")
+            .select("*")
+            .eq("activo", true)
+            .order("apellidos");
+          if (stData) setCourseStudents(stData as unknown as Estudiante[]);
+        } else if (scope.allowedCourseIds.length > 0) {
+          const { data: stData } = await supabase
+            .from("estudiantes")
+            .select("*")
+            .eq("activo", true)
+            .in("curso_id", scope.allowedCourseIds)
+            .order("apellidos");
+          if (stData) setCourseStudents(stData as unknown as Estudiante[]);
+        }
+      } catch (err) {
+        console.error("Error cargando perfil docente:", err);
+      } finally {
+        setLoadingProfile(false);
+      }
+    }
+    loadProfile();
+  }, [loadSentMessages]);
+
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordFeedback(null);
 
-    if (newPassword.length < 8) {
+    if (newPassword.length < 6) {
       setPasswordFeedback({
         type: "error",
-        message: "La nueva contraseña debe tener al menos 8 caracteres.",
+        message: "La nueva contraseña debe tener al menos 6 caracteres.",
       });
       return;
     }
-
     if (newPassword !== confirmPassword) {
       setPasswordFeedback({
         type: "error",
@@ -235,7 +153,9 @@ export default function TeacherProfilePage() {
 
     setUpdatingPassword(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
       if (error) {
         setPasswordFeedback({
           type: "error",
@@ -259,560 +179,340 @@ export default function TeacherProfilePage() {
     }
   };
 
-  // Carga de la identidad real del docente activo y sus asignaciones
-  useEffect(() => {
-    async function loadActiveDocente() {
-      setLoadingProfile(true);
-      setProfileError(null);
-
-      try {
-        let activeEmail = "";
-
-        // 1. Consulta el usuario activo con Supabase Auth
-        let authUserId = "";
-        try {
-          const { data: authData } = await supabase.auth.getUser();
-          if (authData?.user?.id) authUserId = authData.user.id;
-          if (authData?.user?.email) {
-            activeEmail = authData.user.email;
-          }
-        } catch (e) {}
-
-        // 2. Consulta en cookie/sesión del navegador
-        if (!activeEmail && typeof window !== "undefined") {
-          activeEmail =
-            sessionStorage.getItem("escuela_user_email") ||
-            localStorage.getItem("escuela_user_email") ||
-            "";
-        }
-
-        // Consulta real a perfiles_usuarios (id primero, fallback ilike correo)
-        const foundProfile = await findPerfilUsuario(authUserId, activeEmail);
-
-        if (!foundProfile) {
-          const { data: fallbackUser } = await supabase
-            .from("perfiles_usuarios")
-            .select("*")
-            .eq("rol", "docente")
-            .limit(1)
-            .maybeSingle();
-
-          if (fallbackUser) {
-            const profile = (fallbackUser as unknown) as DocenteProfile;
-            setTeacherProfile(profile);
-            await fetchDocenteAssignments(profile.id);
-          } else {
-            setProfileError("No se encontró el registro docente en Supabase.");
-          }
-          return;
-        }
-
-        const profile = (foundProfile as unknown) as DocenteProfile;
-        setTeacherProfile(profile);
-
-        // Paso 2: Segunda consulta a asignaciones_docentes filtrando por docente_id
-        await fetchDocenteAssignments(profile.id);
-
-      } catch (err: any) {
-        console.error("Error al cargar perfil del docente:", err);
-        setProfileError("Error de conexión al cargar la identidad del docente.");
-      } finally {
-        setLoadingProfile(false);
-      }
+  const handleSendDeceMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!teacherProfile?.id) return;
+    if (!deceAsunto.trim() || !deceDetalle.trim()) {
+      setDeceFeedback({
+        type: "error",
+        message: "Completa el asunto y el detalle del informe.",
+      });
+      return;
     }
 
-    async function fetchDocenteAssignments(docenteId: string) {
-      try {
-        const { data: assignmentsData } = await supabase
-          .from("asignaciones_docentes")
-          .select("id, materia, grado_paralelo")
-          .eq("docente_id", docenteId);
+    setSendingDece(true);
+    setDeceFeedback(null);
 
-        if (assignmentsData && assignmentsData.length > 0) {
-          setTeacherAssignments(assignmentsData as DocenteAssignmentShort[]);
-        } else {
-          setTeacherAssignments([]);
-        }
-      } catch (e) {
-        console.error("Error al cargar asignaciones del docente:", e);
-      }
+    try {
+      const selectedSt = deceStudentId
+        ? courseStudents.find((s) => s.id === deceStudentId)
+        : null;
+
+      const payload = {
+        docente_id: teacherProfile.id,
+        docente_nombre: teacherProfile.nombres_completos || "Docente",
+        estudiante_id: selectedSt ? selectedSt.id : null,
+        estudiante_nombre: selectedSt
+          ? `${selectedSt.apellidos} ${selectedSt.nombres}`.trim()
+          : null,
+        curso_id: selectedSt ? selectedSt.curso_id : null,
+        asunto: deceAsunto.trim(),
+        detalle: deceDetalle.trim(),
+        estado: "pendiente",
+      };
+
+      const { error } = await (supabase as any)
+        .from("mensajes_dece")
+        .insert([payload]);
+
+      if (error) throw error;
+
+      setDeceAsunto("");
+      setDeceDetalle("");
+      setDeceStudentId("");
+      setShowDeceForm(false);
+      setDeceFeedback({
+        type: "success",
+        message: "Informe enviado correctamente al DECE.",
+      });
+      await loadSentMessages(teacherProfile.id);
+    } catch (err: any) {
+      setDeceFeedback({
+        type: "error",
+        message:
+          err?.message ||
+          "No se pudo enviar el informe al DECE. Verifica la tabla public.mensajes_dece.",
+      });
+    } finally {
+      setSendingDece(false);
     }
+  };
 
-    loadActiveDocente();
-  }, []);
-
-  // Documento actualmente seleccionado
-  const selectedDocObject = DOCUMENTOS_DOCENTE.find((doc) => doc.url === activeDocument);
-
-  // Filtrado de documentos
-  const filteredDocs = DOCUMENTOS_DOCENTE.filter((doc) => {
-    const matchesSearch =
-      doc.titulo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      doc.subtitulo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      doc.periodo.toLowerCase().includes(searchQuery.toLowerCase());
-
-    if (selectedCategory === "Todas") return matchesSearch;
-    return matchesSearch && doc.categoria === selectedCategory;
-  });
-
-  // Formateo dinámico de asignaturas y cursos (ej. "Ciencias Naturales - 8.º EGB")
-  const teachingAreas =
-    teacherAssignments.length > 0
-      ? teacherAssignments
-          .map((a) => `${a.materia} - ${formatCursoSinParalelo(a.grado_paralelo)}`)
-          .join(" • ")
-      : teacherProfile?.cargo || "Docente Titular de Educación General Básica";
+  if (loadingProfile) {
+    return (
+      <div className="p-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center gap-3 text-xs font-bold text-slate-500">
+        <Loader2 className="w-5 h-5 animate-spin text-blue-700" />
+        <span>Cargando perfil docente...</span>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-8 animate-fadeIn pb-12">
-      
-      {/* Breadcrumb Navigation */}
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-        <Link
-          href="/dashboard/teacher"
-          className="hover:text-blue-700 flex items-center gap-1 transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Panel Docente</span>
-        </Link>
-        <span>/</span>
-        <span className="text-blue-800 font-bold">Perfil Docente & Visor de Planificaciones</span>
+    <div className="space-y-6 pb-12">
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="flex items-start sm:items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-blue-700 text-white flex items-center justify-center font-black text-lg shrink-0 shadow-sm">
+              <User className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-900 border border-blue-200 text-xs font-bold flex items-center gap-1.5">
+                  <School className="w-3.5 h-3.5 text-blue-700" />
+                  <span>Unidad Educativa &quot;Pichincha&quot;</span>
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-200">
+                  {teacherProfile?.activo !== false ? "Docente Activo" : "Inactivo"}
+                </span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                {teacherProfile?.nombres_completos || "Docente Institucional"}
+              </h1>
+
+              <p className="text-xs sm:text-sm text-slate-600 font-medium">
+                {teacherProfile?.cargo || "Docente Titular"}
+                {teacherProfile?.cedula ? ` • C.I.: ${teacherProfile.cedula}` : ""}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-1">
+                <span className="flex items-center gap-1">
+                  <Mail className="w-3.5 h-3.5 text-blue-700" />
+                  {teacherProfile?.correo || "Sin correo"}
+                </span>
+                <span className="flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  Zona 9 • Distrito 17D06 • AMIE: 17H01836
+                </span>
+                <span className="flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  Jornada Matutina
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <Link
+            href="/dashboard/teacher/planificaciones"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold shrink-0"
+          >
+            <FolderOpen className="w-4 h-4" />
+            <span>Ir a Planificaciones Curriculares</span>
+          </Link>
+        </div>
+
+        {teacherAssignments.length > 0 && (
+          <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-2">
+            {teacherAssignments.map((a) => (
+              <span
+                key={a.id}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200"
+              >
+                {a.curso?.nombre || "Curso"} • {a.asignatura?.nombre || "Asignatura"}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* =====================================================================
-          1. CABECERA (HEADER): TARJETA ATRACTIVA DEL DOCENTE (DINÁMICA)
-      ====================================================================== */}
-      {loadingProfile ? (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm relative overflow-hidden animate-pulse">
-          <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-700 via-indigo-600 to-emerald-600" />
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative z-10">
-            <div className="flex items-center gap-5">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-slate-200 shrink-0" />
-              <div className="space-y-3">
-                <div className="h-5 bg-slate-200 rounded-full w-48" />
-                <div className="h-8 bg-slate-200 rounded-xl w-64" />
-                <div className="h-4 bg-slate-200 rounded-lg w-72" />
-                <div className="h-4 bg-slate-100 rounded-lg w-52" />
-              </div>
+      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-100">
+              <MessageSquare className="w-5 h-5" />
             </div>
-            <div className="flex items-center gap-3 p-4 bg-blue-50/70 rounded-2xl border border-blue-100 text-blue-900">
-              <Loader2 className="w-5 h-5 text-blue-700 animate-spin shrink-0" />
-              <span className="text-xs font-bold">
-                Sincronizando identidad docente y asignaciones desde Supabase...
-              </span>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm relative overflow-hidden">
-          {/* Top Decorative Institutional Strip */}
-          <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-700 via-indigo-600 to-emerald-600" />
-
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative z-10">
-            
-            {/* Avatar and Primary Identity */}
-            <div className="flex items-center gap-5">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center font-black text-3xl shadow-md border-4 border-white shrink-0 uppercase select-none">
-                {getInitials(teacherProfile?.nombres_completos)}
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-900 border border-blue-200 text-xs font-bold flex items-center gap-1.5">
-                    <School className="w-3.5 h-3.5 text-blue-700" />
-                    <span>Escuela de Educación Básica &quot;Pichincha&quot;</span>
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-200">
-                    {teacherProfile?.activo !== false ? "Docente Titular Activa" : "Licencia"}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-mono font-bold border border-slate-200">
-                    {teacherProfile?.rol || "DOCENTE"}
-                  </span>
-                </div>
-
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                  {teacherProfile?.nombres_completos || "Docente Institucional"}
-                </h1>
-
-                <p className="text-xs sm:text-sm text-slate-600 font-medium">
-                  Docente de <strong className="text-blue-900 font-bold">{teachingAreas}</strong>
-                </p>
-
-                {/* Institutional Details */}
-                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-1">
-                  <span className="flex items-center gap-1">
-                    <Mail className="w-3.5 h-3.5 text-blue-700" />
-                    {teacherProfile?.correo || "docente@pichincha.edu.ec"}
-                  </span>
-                  <span className="text-slate-300">•</span>
-                  <span className="flex items-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    Distrito 17D01 • AMIE: 17H01429
-                  </span>
-                  <span className="text-slate-300">•</span>
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    Jornada Matutina (07:15 - 12:30)
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Teacher Summary Metrics */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full lg:w-auto text-center shrink-0">
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Planificaciones
-                </span>
-                <span className="text-2xl font-black font-mono text-blue-700">
-                  {DOCUMENTOS_DOCENTE.length} Archivos
-                </span>
-                <span className="text-[10px] text-emerald-700 font-semibold block">100% al día</span>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Curso Asignado
-                </span>
-                <span className="text-2xl font-black font-mono text-slate-900">
-                  {teacherAssignments.length > 0
-                    ? formatCursoSinParalelo(teacherAssignments[0].grado_paralelo)
-                    : "General"}
-                </span>
-                <span className="text-[10px] text-blue-800 font-semibold block truncate max-w-[120px] mx-auto">
-                  {teacherAssignments.length > 0
-                    ? teacherAssignments.map((a) => a.materia).join(", ")
-                    : "Educación Básica"}
-                </span>
-              </div>
-
-              <div className="col-span-2 sm:col-span-1 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Validación DECE
-                </span>
-                <span className="text-lg font-black text-emerald-700 block mt-0.5">
-                  Aprobado
-                </span>
-                <span className="text-[10px] text-slate-500 block">MINEDEC 2026</span>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          2. CONTENIDO PRINCIPAL: DISEÑO EN DOS COLUMNAS (30% / 70%)
-      ====================================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
-        {/* ===================================================================
-            COLUMNA IZQUIERDA (30% de ancho): MIS PLANIFICACIONES Y RECURSOS
-        =================================================================== */}
-        <div className="lg:col-span-4 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-5">
-          
-          {/* Header of Left Column */}
-          <div className="pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-2 mb-1">
-              <FolderOpen className="w-4 h-4 text-blue-700" />
-              <h2 className="text-base font-black text-slate-900">
-                Mis Planificaciones y Recursos
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500">
-              Seleccione un archivo para cargarlo en el visor interactivo.
-            </p>
-          </div>
-
-          {/* Search and Category Filter */}
-          <div className="space-y-2.5">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por semana o tema..."
-                className="w-full pl-10 pr-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900 focus:border-blue-600 focus:bg-white outline-none"
-              />
-            </div>
-
-            {/* Quick Filter Pills */}
-            <div className="flex flex-wrap gap-1.5 text-[11px]">
-              {["Todas", "Planificación Semanal", "Microplanificación"].map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                    selectedCategory === cat
-                      ? "bg-blue-700 text-white shadow-sm"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Interactive Document List */}
-          <div className="space-y-2.5 max-h-[640px] overflow-y-auto pr-1">
-            {filteredDocs.length > 0 ? (
-              filteredDocs.map((doc) => {
-                const isSelected = activeDocument === doc.url;
-
-                return (
-                  <div
-                    key={doc.id}
-                    onClick={() => setActiveDocument(doc.url)}
-                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative group ${
-                      isSelected
-                        ? "bg-blue-50/90 border-blue-500 border-l-4 shadow-sm ring-1 ring-blue-300"
-                        : "bg-white hover:bg-slate-50 border-slate-200 hover:border-blue-300"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                            doc.categoria === "Microplanificación"
-                              ? "bg-indigo-100 text-indigo-900"
-                              : "bg-blue-100 text-blue-900"
-                          }`}
-                        >
-                          {doc.periodo}
-                        </span>
-                        <span className="text-[10px] font-semibold text-slate-400">
-                          {doc.tamano}
-                        </span>
-                      </div>
-
-                      <span
-                        className={`text-[10px] font-bold uppercase px-1.5 py-0.2 rounded ${
-                          isSelected
-                            ? "bg-blue-700 text-white"
-                            : "bg-slate-100 text-slate-600 group-hover:bg-blue-100 group-hover:text-blue-800"
-                        }`}
-                      >
-                        {doc.extension.toUpperCase()}
-                      </span>
-                    </div>
-
-                    <h3
-                      className={`text-xs font-bold leading-snug line-clamp-2 ${
-                        isSelected ? "text-blue-900 font-black" : "text-slate-800 group-hover:text-blue-700"
-                      }`}
-                    >
-                      {doc.titulo}
-                    </h3>
-
-                    <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
-                      {doc.subtitulo}
-                    </p>
-
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 pt-2 mt-2 border-t border-slate-100">
-                      <span>Modificado: {doc.fechaModificacion}</span>
-                      <span className="flex items-center gap-0.5 font-bold text-blue-700 group-hover:translate-x-0.5 transition-transform">
-                        <span>Ver</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-slate-200">
-                No se encontraron documentos con ese criterio de búsqueda.
-              </div>
-            )}
-          </div>
-
-          <div className="text-[11px] text-slate-500 bg-blue-50/70 p-3 rounded-2xl border border-blue-100 flex items-start gap-2">
-            <CheckCircle2 className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
-            <span>
-              Documentos alojados en el repositorio local institucional de la Escuela Pichincha.
-            </span>
-          </div>
-
-        </div>
-
-        {/* ===================================================================
-            COLUMNA DERECHA (70% de ancho): VISOR DE DOCUMENTOS INTERACTIVO
-        =================================================================== */}
-        <div className="lg:col-span-8 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm flex flex-col justify-between">
-          
-          {/* Header of Right Column */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 mb-4">
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Eye className="w-4 h-4 text-blue-700" />
-                <h2 className="text-base font-black text-slate-900">
-                  Visor de Documentos Oficiales
-                </h2>
-                {selectedDocObject && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    PDF Cargado
-                  </span>
-                )}
-              </div>
+              <h2 className="text-base font-black text-slate-900">
+                Comunicación Directa con el DECE
+              </h2>
               <p className="text-xs text-slate-500">
-                {selectedDocObject ? selectedDocObject.titulo : "Vista previa de la planificación pedagógica"}
+                Envía informes pedagógicos o novedades estudiantiles directamente al Departamento de Consejería Estudiantil.
               </p>
             </div>
-
-            {/* Document Action Buttons */}
-            {selectedDocObject && (
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  onClick={() => setIsFullscreen(!isFullscreen)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-xs font-bold transition-colors flex items-center gap-1.5 border border-slate-200"
-                  title={isFullscreen ? "Salir de Pantalla Completa" : "Pantalla Completa"}
-                >
-                  {isFullscreen ? (
-                    <Minimize2 className="w-3.5 h-3.5 text-blue-700" />
-                  ) : (
-                    <Maximize2 className="w-3.5 h-3.5 text-blue-700" />
-                  )}
-                  <span className="hidden sm:inline">
-                    {isFullscreen ? "Salir" : "Pantalla Completa"}
-                  </span>
-                </button>
-
-                <a
-                  href={activeDocument}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors flex items-center gap-1.5 border border-slate-200"
-                  title="Abrir en pestaña nueva"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-blue-700" />
-                  <span className="hidden sm:inline">Nueva Pestaña</span>
-                </a>
-
-                <a
-                  href={activeDocument}
-                  download
-                  className="px-3.5 py-1.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
-                  title="Descargar archivo PDF"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Descargar</span>
-                </a>
-              </div>
-            )}
           </div>
 
-          {/* Active Document Metadata Strip */}
-          {selectedDocObject && (
-            <div className="mb-4 p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-3">
-                <span className="font-bold text-slate-900">{selectedDocObject.titulo}</span>
-                <span className="text-slate-400">•</span>
-                <span className="text-blue-800 font-semibold">{selectedDocObject.periodo}</span>
-              </div>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono">
-                <span>Ruta: {selectedDocObject.url}</span>
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setShowDeceForm((prev) => !prev);
+              setDeceFeedback(null);
+            }}
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shadow-sm shrink-0"
+          >
+            {showDeceForm ? <X className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+            <span>
+              {showDeceForm ? "Cerrar formulario" : "Mandar informe o mensaje al DECE"}
+            </span>
+          </button>
+        </div>
 
-          {/* Visor / Iframe Container or Empty State */}
+        {deceFeedback && (
           <div
-            className={`w-full bg-slate-100 rounded-2xl border border-slate-200 overflow-hidden shadow-inner flex items-center justify-center ${
-              isFullscreen
-                ? "fixed inset-0 z-50 rounded-none border-0 h-screen w-screen bg-slate-950 p-2 sm:p-4"
-                : "min-h-[850px]"
+            className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
+              deceFeedback.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-rose-50 border-rose-200 text-rose-800"
             }`}
           >
-            {isFullscreen && (
-              <button
-                onClick={() => setIsFullscreen(false)}
-                className="absolute top-4 right-6 z-50 px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-900 text-white text-xs font-bold shadow-2xl flex items-center gap-2 border border-slate-700 backdrop-blur-md"
-              >
-                <Minimize2 className="w-4 h-4 text-emerald-400" />
-                <span>Salir de Pantalla Completa</span>
-              </button>
-            )}
-            {activeDocument ? (
-              <iframe
-                src={`${activeDocument}#toolbar=1&navpanes=0&view=FitH&zoom=100`}
-                width="100%"
-                height={isFullscreen ? "100%" : "850px"}
-                className={`border-0 w-full ${isFullscreen ? "h-full rounded-xl" : "rounded-md"}`}
-                title={selectedDocObject ? selectedDocObject.titulo : "Visor de Documentos Pedagógicos"}
-              />
+            {deceFeedback.type === "success" ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
             ) : (
-              /* Empty State Elegante */
-              <div className="p-12 text-center flex flex-col items-center justify-center max-w-md">
-                <div className="w-16 h-16 rounded-3xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 shadow-sm mb-4">
-                  <FileText className="w-8 h-8 text-blue-600" />
-                </div>
-                <h3 className="text-base font-bold text-slate-800 mb-1">
-                  Visor de Documentos Vacío
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Seleccione un documento del panel lateral para visualizarlo.
-                </p>
-              </div>
+              <AlertCircle className="w-4 h-4 shrink-0" />
             )}
+            <span>{deceFeedback.message}</span>
           </div>
+        )}
 
-          {/* Footer of Visor */}
-          <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
-            <span>
-              Visor oficial de planificaciones curriculares • Escuela de Educación Básica &quot;Pichincha&quot;
-            </span>
-            <div className="flex items-center gap-2 text-blue-800 font-semibold">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Validado por Vicerrectorado Académico</span>
+        {showDeceForm && (
+          <form
+            onSubmit={handleSendDeceMessage}
+            className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Estudiante (opcional):
+                </label>
+                <select
+                  value={deceStudentId}
+                  onChange={(e) => setDeceStudentId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                >
+                  <option value="">Consulta / Informe general del curso</option>
+                  {courseStudents.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.apellidos} {st.nombres} ({st.cedula})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Asunto: *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={deceAsunto}
+                  onChange={(e) => setDeceAsunto(e.target.value)}
+                  placeholder="Ej. Seguimiento de asistencia o novedad conductual"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+                />
+              </div>
             </div>
-          </div>
 
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Detalle del informe / mensaje: *
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={deceDetalle}
+                onChange={(e) => setDeceDetalle(e.target.value)}
+                placeholder="Describe brevemente la situación observada para revisión del DECE..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={sendingDece}
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {sendingDece ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                <span>{sendingDece ? "Enviando..." : "Enviar al DECE"}</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div className="space-y-2.5">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+            Informes enviados al DECE ({sentDeceMessages.length})
+          </h3>
+          {sentDeceMessages.length === 0 ? (
+            <p className="text-xs text-slate-500 py-3">
+              Aún no has enviado informes o mensajes al DECE.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {sentDeceMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900">
+                        {msg.asunto}
+                      </span>
+                      {msg.estudiante_nombre && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                          {msg.estudiante_nombre}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-600">{msg.detalle}</p>
+                    <span className="text-[10px] text-slate-400 block">
+                      {new Date(msg.created_at).toLocaleString("es-EC")}
+                    </span>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase self-start sm:self-center shrink-0 ${
+                      msg.estado === "revisado"
+                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                        : "bg-amber-100 text-amber-800 border border-amber-200"
+                    }`}
+                  >
+                    {msg.estado || "pendiente"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-
       </div>
 
-      {/* =====================================================================
-          3. SEGURIDAD DE LA CUENTA (CAMBIO DE CONTRASEÑA PROPIO)
-      ====================================================================== */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700 shrink-0">
-              <KeyRound className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900">Seguridad de la Cuenta</h2>
-              <p className="text-xs text-slate-500">
-                Actualiza tu contraseña de acceso institucional. Debe contener al menos 8 caracteres.
-              </p>
-            </div>
+      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-4">
+        <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+          <div className="p-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-100">
+            <KeyRound className="w-5 h-5" />
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit">
-            <Lock className="w-3.5 h-3.5" />
-            Sesión protegida
-          </span>
+          <div>
+            <h2 className="text-base font-black text-slate-900">
+              Seguridad de la Cuenta
+            </h2>
+            <p className="text-xs text-slate-500">
+              Actualiza tu contraseña personal cuando lo desees (mínimo 6 caracteres).
+            </p>
+          </div>
         </div>
 
-        <form onSubmit={handleUpdatePassword} className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
+        <form onSubmit={handleUpdatePassword} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
             <label
               htmlFor="new-password"
-              className="block text-xs font-bold text-slate-700 uppercase tracking-wide"
+              className="block text-xs font-bold text-slate-700 mb-1"
             >
               Nueva contraseña
             </label>
             <div className="relative">
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="new-password"
                 type={showNewPassword ? "text" : "password"}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Mínimo 8 caracteres"
-                minLength={8}
-                required
                 disabled={updatingPassword}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                placeholder="Mínimo 6 caracteres"
+                className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-300 text-xs"
               />
               <button
                 type="button"
@@ -820,15 +520,19 @@ export default function TeacherProfilePage() {
                 aria-label={showNewPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
               >
-                {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showNewPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div>
             <label
               htmlFor="confirm-password"
-              className="block text-xs font-bold text-slate-700 uppercase tracking-wide"
+              className="block text-xs font-bold text-slate-700 mb-1"
             >
               Confirmar nueva contraseña
             </label>
@@ -838,52 +542,39 @@ export default function TeacherProfilePage() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Repite la nueva contraseña"
-              minLength={8}
-              required
               disabled={updatingPassword}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs"
             />
           </div>
 
           {passwordFeedback && (
             <div
-              className={`md:col-span-2 flex items-center gap-2.5 rounded-xl px-4 py-3 text-xs font-semibold border ${
+              className={`md:col-span-2 p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
                 passwordFeedback.type === "success"
-                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                  : "bg-red-50 text-red-800 border-red-200"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-rose-50 border-rose-200 text-rose-800"
               }`}
             >
               {passwordFeedback.type === "success" ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
               ) : (
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <AlertCircle className="w-4 h-4 shrink-0" />
               )}
               <span>{passwordFeedback.message}</span>
             </div>
           )}
 
-          <div className="md:col-span-2 flex justify-end pt-1">
+          <div className="md:col-span-2 flex justify-end">
             <button
               type="submit"
               disabled={updatingPassword}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-sm font-bold px-5 py-2.5 shadow-sm transition-all active:scale-[0.98]"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold disabled:opacity-50"
             >
-              {updatingPassword ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Actualizando...</span>
-                </>
-              ) : (
-                <>
-                  <KeyRound className="w-4 h-4" />
-                  <span>Actualizar contraseña</span>
-                </>
-              )}
+              {updatingPassword ? "Actualizando..." : "Actualizar contraseña"}
             </button>
           </div>
         </form>
       </div>
-
     </div>
   );
 }
