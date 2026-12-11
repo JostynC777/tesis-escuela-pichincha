@@ -75,7 +75,6 @@ export default function LoginPage() {
   const [creatingUser, setCreatingUser] = useState(false);
   const [showQuickAccess, setShowQuickAccess] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
-  const [schoolImageFailed, setSchoolImageFailed] = useState(false);
   const [inactivityNotice, setInactivityNotice] = useState(false);
 
   useEffect(() => {
@@ -423,81 +422,14 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Bloque Central Visual y Ligero */}
         <div className="relative z-10 max-w-lg my-6">
           <div className="rounded-2xl border border-white/15 bg-white/5 backdrop-blur-md p-4 space-y-4 shadow-xl">
-            <div className="relative rounded-xl overflow-hidden bg-gradient-to-b from-blue-900/60 to-slate-900/80 border border-white/10">
-              {!schoolImageFailed ? (
-                <div className="relative h-52 w-full">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/escuela-pichincha.jpg"
-                    alt='Unidad Educativa "Pichincha"'
-                    onError={() => setSchoolImageFailed(true)}
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-900/20 to-transparent" />
-                </div>
-              ) : (
-                <svg
-                  viewBox="0 0 560 220"
-                  className="w-full h-52 block"
-                  role="img"
-                  aria-label="Ilustración institucional Escuela Pichincha y montañas de Lloa"
-                >
-                  <defs>
-                    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#1e3a8a" stopOpacity="0.85" />
-                      <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
-                    </linearGradient>
-                    <linearGradient id="mountBack" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.4" />
-                      <stop offset="100%" stopColor="#1e293b" stopOpacity="0.85" />
-                    </linearGradient>
-                    <linearGradient id="mountFront" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#2563eb" stopOpacity="0.55" />
-                      <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
-                    </linearGradient>
-                  </defs>
-                  <rect width="560" height="220" fill="url(#skyGrad)" />
-                  <circle cx="465" cy="48" r="24" fill="#93c5fd" fillOpacity="0.2" />
-                  <circle cx="465" cy="48" r="14" fill="#dbeafe" fillOpacity="0.35" />
-                  {/* Montañas de Lloa / Pichincha */}
-                  <path
-                    d="M0 165 L95 92 L185 140 L285 68 L395 135 L480 86 L560 148 L560 220 L0 220 Z"
-                    fill="url(#mountBack)"
-                  />
-                  <path
-                    d="M0 182 L130 120 L235 162 L355 104 L465 155 L560 125 L560 220 L0 220 Z"
-                    fill="url(#mountFront)"
-                  />
-                  {/* Fachada escolar moderna */}
-                  <rect x="145" y="122" width="270" height="72" rx="6" fill="#f8fafc" fillOpacity="0.95" />
-                  <polygon points="135,124 280,82 425,124" fill="#1d4ed8" />
-                  <rect x="248" y="96" width="64" height="26" rx="4" fill="#1e40af" />
-                  <circle cx="280" cy="109" r="7" fill="#93c5fd" />
-                  {/* Puerta central */}
-                  <rect x="262" y="150" width="36" height="44" rx="4" fill="#1e3a8a" />
-                  <rect x="267" y="156" width="12" height="38" rx="2" fill="#3b82f6" fillOpacity="0.45" />
-                  <rect x="281" y="156" width="12" height="38" rx="2" fill="#3b82f6" fillOpacity="0.45" />
-                  {/* Ventanas laterales */}
-                  <rect x="165" y="142" width="26" height="24" rx="3" fill="#93c5fd" fillOpacity="0.7" />
-                  <rect x="203" y="142" width="26" height="24" rx="3" fill="#93c5fd" fillOpacity="0.7" />
-                  <rect x="331" y="142" width="26" height="24" rx="3" fill="#93c5fd" fillOpacity="0.7" />
-                  <rect x="369" y="142" width="26" height="24" rx="3" fill="#93c5fd" fillOpacity="0.7" />
-                  {/* Elementos digitales sutiles */}
-                  <rect x="28" y="28" width="96" height="28" rx="8" fill="#ffffff" fillOpacity="0.09" stroke="#93c5fd" strokeOpacity="0.3" />
-                  <circle cx="43" cy="42" r="4" fill="#34d399" />
-                  <rect x="54" y="38" width="54" height="3.5" rx="2" fill="#e2e8f0" fillOpacity="0.7" />
-                  <rect x="54" y="45" width="36" height="3" rx="1.5" fill="#93c5fd" fillOpacity="0.55" />
-                  <rect x="424" y="148" width="108" height="28" rx="8" fill="#ffffff" fillOpacity="0.09" stroke="#93c5fd" strokeOpacity="0.3" />
-                  <rect x="436" y="157" width="14" height="10" rx="2" fill="#60a5fa" fillOpacity="0.8" />
-                  <rect x="456" y="158" width="60" height="3.5" rx="2" fill="#e2e8f0" fillOpacity="0.7" />
-                  <rect x="456" y="165" width="42" height="3" rx="1.5" fill="#93c5fd" fillOpacity="0.55" />
-                  {/* Base */}
-                  <rect x="0" y="194" width="560" height="26" fill="#0f172a" fillOpacity="0.65" />
-                </svg>
-              )}
+            <div className="relative rounded-xl overflow-hidden bg-gradient-to-b from-blue-900/60 to-slate-900/80 border border-white/10 p-6 flex items-center justify-center">
+              <img
+                src="/logos/escudo-pichincha.png"
+                alt='Escudo Unidad Educativa "Pichincha"'
+                className="h-44 w-44 object-contain drop-shadow-lg"
+              />
             </div>
 
             <div className="grid grid-cols-3 gap-2">
@@ -561,19 +493,9 @@ export default function LoginPage() {
         {/* Contenedor Central del Formulario */}
         <div className="w-full max-w-md mx-auto my-auto py-8">
 
-          <div className="text-center mb-8">
-            <div className="flex flex-col items-center text-center mb-5">
-              <img
-                src="/logos/escudo-pichincha.png"
-                alt='Escudo Unidad Educativa "Pichincha"'
-                className="w-20 h-20 object-contain mx-auto mb-3 drop-shadow-sm"
-              />
-              <p className="text-sm font-extrabold text-slate-900 tracking-tight">
-                Unidad Educativa &quot;Pichincha&quot;
-              </p>
-              <p className="text-[11px] font-semibold text-slate-500">
-                AMIE: 17H01836 • Lloa, Quito
-              </p>
+          <div className="text-center sm:text-left mb-8">
+            <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-blue-50 text-blue-700 mb-4 border border-blue-100">
+              <School className="w-6 h-6" />
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
