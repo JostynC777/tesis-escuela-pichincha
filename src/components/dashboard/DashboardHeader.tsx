@@ -75,11 +75,13 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     name: string;
     role: string;
     email: string;
+    avatarUrl?: string | null;
   }>({
     id: "",
     name: "Docente Titular",
     role: "DOCENTE",
     email: "",
+    avatarUrl: null,
   });
 
   const [notifications, setNotifications] = useState<NotificacionItem[]>([]);
@@ -255,6 +257,7 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
               name: profile.nombres_completos || "Docente Titular",
               role: uRole,
               email: profile.correo || "",
+              avatarUrl: (profile as any).avatar_url || null,
             });
             if (uId) {
               fetchNotifications(uId, uRole);
@@ -304,6 +307,10 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     }
 
     loadActiveUser();
+    if (typeof window !== "undefined") {
+      window.addEventListener("perfil-avatar-updated", loadActiveUser);
+      return () => window.removeEventListener("perfil-avatar-updated", loadActiveUser);
+    }
   }, [pathname, fetchNotifications]);
 
   // Reloj sin segundos (hora, minutos y AM/PM)
@@ -783,9 +790,17 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                 {activeUser.role}
               </span>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-blue-700 text-white font-bold text-xs flex items-center justify-center shadow-sm select-none">
-              {getInitials(activeUser.name)}
-            </div>
+            {activeUser.avatarUrl ? (
+              <img
+                src={activeUser.avatarUrl}
+                alt={activeUser.name}
+                className="w-9 h-9 rounded-full object-cover border border-slate-200 shadow-sm shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-xl bg-blue-700 text-white font-bold text-xs flex items-center justify-center shadow-sm select-none">
+                {getInitials(activeUser.name)}
+              </div>
+            )}
             <MoreVertical className="w-4 h-4 text-slate-500" />
           </button>
 

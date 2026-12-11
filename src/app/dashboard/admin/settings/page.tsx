@@ -25,6 +25,11 @@ import {
 } from "@/lib/calendarUtils";
 import { StudentIdCardModal } from "@/components/dashboard/StudentIdCard";
 import {
+  SeasonalThemeKey,
+  SeasonalThemeMode,
+  resolveAutomaticEcuadorTheme,
+} from "@/components/SeasonalThemeOverlay";
+import {
   Settings,
   Users,
   Calendar,
@@ -88,6 +93,9 @@ export default function AdminSettingsPage() {
   const [auditLoading, setAuditLoading] = useState<boolean>(false);
   const [auditTableFilter, setAuditTableFilter] = useState<string>("ALL");
   const [auditActionFilter, setAuditActionFilter] = useState<string>("ALL");
+  const [themeMode, setThemeMode] = useState<SeasonalThemeMode>("automatico");
+  const [themeSelected, setThemeSelected] = useState<SeasonalThemeKey>("ninguno");
+  const [savingTheme, setSavingTheme] = useState<boolean>(false);
   const [auditTeacherFilter, setAuditTeacherFilter] = useState<string>("ALL");
   const [trashItems, setTrashItems] = useState<
     { id: string; tabla: string; titulo: string; detalle: string; eliminado_en: string }[]
@@ -318,11 +326,65 @@ export default function AdminSettingsPage() {
       if (!calRes.error && calRes.data) {
         setCalendarEvents(sortCalendarEvents(calRes.data as CalendarioEvento[]));
       }
+
+      const { data: themeData } = await (supabase as any)
+        .from("configuracion_temas")
+        .select("modo, tema_activo")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (themeData) {
+        setThemeMode(
+          String(themeData.modo || "automatico").toLowerCase() === "manual"
+            ? "manual"
+            : "automatico"
+        );
+        setThemeSelected(
+          (String(themeData.tema_activo || "ninguno").toLowerCase() as SeasonalThemeKey) ||
+            "ninguno"
+        );
+      }
     } catch (err: any) {
       console.error("Error al cargar datos de administracion:", err);
       showToast("Error de conexion al cargar datos", "error");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveThemeConfig = async (
+    nextMode: SeasonalThemeMode,
+    nextTheme: SeasonalThemeKey
+  ) => {
+    setThemeMode(nextMode);
+    setThemeSelected(nextTheme);
+    setSavingTheme(true);
+    try {
+      const { error } = await (supabase as any)
+        .from("configuracion_temas")
+        .upsert(
+          [
+            {
+              id: 1,
+              modo: nextMode,
+              tema_activo: nextTheme,
+              actualizado_en: new Date().toISOString(),
+            },
+          ],
+          { onConflict: "id" }
+        );
+      if (error) throw error;
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("seasonal-theme-updated"));
+      }
+      showToast("Tema estacional actualizado correctamente.", "success");
+    } catch (err: any) {
+      showToast(
+        err?.message || "No se pudo guardar el tema estacional.",
+        "error"
+      );
+    } finally {
+      setSavingTheme(false);
     }
   };
 
@@ -2268,6 +2330,117 @@ export default function AdminSettingsPage() {
               </div>
             </div>
           </div>
+
+          {(userRole === "directora" ||
+            userRole === "admin" ||
+            userRole === "rectorado") && (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Tema Estacional y Fechas de Ecuador
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Configura las decoraciones festivas institucionales de forma automática según el calendario ecuatoriano o manualmente.
+                    </p>
+                  </div>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
+                  Activo ahora:{" "}
+                  {themeMode === "automatico"
+                    ? resolveAutomaticEcuadorTheme()
+                    : themeSelected}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Modo de activación
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={savingTheme}
+                      onClick={() =>
+                        handleSaveThemeConfig("automatico", themeSelected)
+                      }
+                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                        themeMode === "automatico"
+                          ? "bg-blue-700 text-white border-blue-700"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      Modo Automático (Calendario Ecuador)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingTheme}
+                      onClick={() =>
+                        handleSaveThemeConfig("manual", themeSelected)
+                      }
+                      className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
+                        themeMode === "manual"
+                          ? "bg-blue-700 text-white border-blue-700"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      Modo Manual
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Festividad seleccionada (Modo Manual)
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={themeSelected}
+                      disabled={savingTheme}
+                      onChange={(e) =>
+                        handleSaveThemeConfig(
+                          "manual",
+                          e.target.value as SeasonalThemeKey
+                        )
+                      }
+                      className="min-h-[44px] flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
+                    >
+                      <option value="ninguno">Normal (Sin decoración)</option>
+                      <option value="navidad">Navidad (7 dic - 6 ene)</option>
+                      <option value="fiestas_quito">
+                        Fiestas de Quito (1 - 6 dic)
+                      </option>
+                      <option value="dia_maestro">
+                        Día del Maestro Ecuatoriano (13 abr)
+                      </option>
+                      <option value="batalla_pichincha">
+                        Batalla de Pichincha (22 - 25 may)
+                      </option>
+                      <option value="independencia">
+                        10 de Agosto • Primer Grito de Independencia
+                      </option>
+                      <option value="dia_bandera">
+                        Día de la Bandera (26 sep)
+                      </option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={savingTheme}
+                      onClick={() => handleSaveThemeConfig("manual", "ninguno")}
+                      className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                    >
+                      Apagar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

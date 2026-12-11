@@ -45,11 +45,13 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
     role: string;
     email: string;
     cargo: string;
+    avatarUrl?: string | null;
   }>({
     name: "Docente Titular",
     role: "DOCENTE",
     email: "",
     cargo: "Docente Pichincha",
+    avatarUrl: null,
   });
 
   useEffect(() => {
@@ -93,6 +95,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
               role: profile.rol || "DOCENTE",
               email: profile.correo || "",
               cargo: profile.cargo || "Docente Pichincha",
+              avatarUrl: (profile as any).avatar_url || null,
             });
           }
         } catch (e) {}
@@ -100,6 +103,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
     }
 
     loadActiveUser();
+    if (typeof window !== "undefined") {
+      window.addEventListener("perfil-avatar-updated", loadActiveUser);
+      return () => window.removeEventListener("perfil-avatar-updated", loadActiveUser);
+    }
   }, [pathname]);
 
   const navigation = [
@@ -289,9 +296,17 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
           {/* User card */}
           <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs shrink-0">
-                {getInitials(activeUser.name)}
-              </div>
+              {activeUser.avatarUrl ? (
+                <img
+                  src={activeUser.avatarUrl}
+                  alt={activeUser.name}
+                  className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs shrink-0">
+                  {getInitials(activeUser.name)}
+                </div>
+              )}
               <div className="overflow-hidden">
                 <span className="text-xs font-bold text-slate-900 block truncate">
                   {activeUser.name}

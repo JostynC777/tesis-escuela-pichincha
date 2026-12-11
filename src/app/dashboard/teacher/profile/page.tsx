@@ -24,6 +24,8 @@ import {
   X,
   History,
   RefreshCw,
+  Camera,
+  Trash2,
 } from "lucide-react";
 
 interface MensajeDECEItem {
@@ -70,6 +72,12 @@ export default function TeacherProfilePage() {
   const [auditTableFilter, setAuditTableFilter] = useState("ALL");
   const [auditActionFilter, setAuditActionFilter] = useState("ALL");
   const [teacherAuthId, setTeacherAuthId] = useState<string>("");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarFeedback, setAvatarFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   const loadSentMessages = useCallback(async (docenteId: string) => {
     if (!docenteId) return;
@@ -149,6 +157,7 @@ export default function TeacherProfilePage() {
 
         if (profile) {
           setTeacherProfile(profile);
+          setAvatarUrl((profile as any).avatar_url || null);
           const { data: assignData } = await supabase
             .from("docente_asignatura_curso")
             .select("*, curso:cursos(nombre), asignatura:asignaturas(nombre)")
@@ -295,6 +304,119 @@ export default function TeacherProfilePage() {
     }
   };
 
+  const getInitials = (name: string | undefined | null) => {
+    if (!name) return "DC";
+    const parts = name.trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return name.slice(0, 2).toUpperCase();
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !isDocenteRole || !teacherProfile?.id) return;
+
+    setAvatarFeedback(null);
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    const allowedExts = ["jpg", "jpeg", "png", "webp"];
+    if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
+      setAvatarFeedback({
+        type: "error",
+        message: "Solo se permiten imágenes JPG, PNG o WebP.",
+      });
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setAvatarFeedback({
+        type: "error",
+        message: "La imagen no debe superar los 2 MB.",
+      });
+      return;
+    }
+
+    setUploadingAvatar(true);
+    try {
+      const safeExt = ext === "jpeg" ? "jpg" : allowedExts.includes(ext) ? ext : "png";
+      const ownerId = teacherAuthId || teacherProfile.id;
+      const filePath = `${ownerId}/avatar.${safeExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("avatars")
+        .upload(filePath, file, {
+          contentType: file.type || undefined,
+          upsert: true,
+        });
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicData } = supabase.storage
+        .from("avatars")
+        .getPublicUrl(filePath);
+
+      const finalUrl = `${publicData.publicUrl}?t=${Date.now()}`;
+
+      const { error: updateError } = await (supabase as any)
+        .from("perfiles_usuarios")
+        .update({ avatar_url: finalUrl })
+        .eq("id", teacherProfile.id);
+
+      if (updateError) throw updateError;
+
+      setAvatarUrl(finalUrl);
+      setTeacherProfile((prev: any) =>
+        prev ? { ...prev, avatar_url: finalUrl } : prev
+      );
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("perfil-avatar-updated"));
+      }
+      setAvatarFeedback({
+        type: "success",
+        message: "Foto de perfil actualizada correctamente.",
+      });
+    } catch (err: any) {
+      setAvatarFeedback({
+        type: "error",
+        message: err?.message || "No se pudo subir la foto de perfil.",
+      });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!isDocenteRole || !teacherProfile?.id) return;
+    setUploadingAvatar(true);
+    setAvatarFeedback(null);
+    try {
+      const { error } = await (supabase as any)
+        .from("perfiles_usuarios")
+        .update({ avatar_url: null })
+        .eq("id", teacherProfile.id);
+      if (error) throw error;
+
+      setAvatarUrl(null);
+      setTeacherProfile((prev: any) =>
+        prev ? { ...prev, avatar_url: null } : prev
+      );
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("perfil-avatar-updated"));
+      }
+      setAvatarFeedback({
+        type: "success",
+        message: "Foto de perfil eliminada.",
+      });
+    } catch (err: any) {
+      setAvatarFeedback({
+        type: "error",
+        message: err?.message || "No se pudo quitar la foto de perfil.",
+      });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   if (loadingProfile) {
     return (
       <div className="p-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center gap-3 text-xs font-bold text-slate-500">
@@ -308,9 +430,55 @@ export default function TeacherProfilePage() {
     <div className="space-y-6 pb-12">
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="flex items-start sm:items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-blue-700 text-white flex items-center justify-center font-black text-lg shrink-0 shadow-sm">
-              <User className="w-7 h-7" />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+            <div className="flex flex-col items-center sm:items-start gap-2 shrink-0">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={teacherProfile?.nombres_completos || "Foto de perfil"}
+                  className="w-16 h-16 rounded-full object-cover border-2 border-blue-200 shadow-sm"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-blue-700 text-white flex items-center justify-center font-black text-lg shadow-sm">
+                  {getInitials(teacherProfile?.nombres_completos)}
+                </div>
+              )}
+
+              {isDocenteRole && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-[11px] font-bold transition-colors">
+                    <Camera className="w-3 h-3" />
+                    <span>{uploadingAvatar ? "Subiendo..." : avatarUrl ? "Cambiar foto" : "Subir foto"}</span>
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={handleAvatarUpload}
+                      disabled={uploadingAvatar}
+                      className="hidden"
+                    />
+                  </label>
+                  {avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAvatar}
+                      disabled={uploadingAvatar}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Quitar foto</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {avatarFeedback && (
+                <p
+                  className={`text-[11px] font-semibold ${
+                    avatarFeedback.type === "success" ? "text-emerald-700" : "text-rose-700"
+                  }`}
+                >
+                  {avatarFeedback.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">

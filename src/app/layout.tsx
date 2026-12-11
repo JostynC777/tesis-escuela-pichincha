@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { PwaRegistrar } from "@/components/PwaRegistrar";
+import { SeasonalThemeOverlay } from "@/components/SeasonalThemeOverlay";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -65,6 +66,7 @@ export default function RootLayout({
     >
       <body className="font-sans bg-slate-50 text-slate-800 antialiased min-h-screen selection:bg-blue-600 selection:text-white flex flex-col">
         <PwaRegistrar />
+        <SeasonalThemeOverlay />
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
