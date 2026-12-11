@@ -477,6 +477,7 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     isDirective || normalizedRole === "docente" || normalizedRole === "dece";
 
   const getPageTitle = () => {
+    if (pathname.includes("/admin/drive")) return "Repositorio Drive Institucional • Carpetas y Formatos";
     if (pathname.includes("/admin/students")) return "Gestión de Estudiantes • Nómina & Carnets QR";
     if (pathname.includes("/admin/settings")) return "Administración Institucional • Nómina, Cronograma & Métricas";
     if (pathname === "/dashboard/admin") return "Dashboard de Analítica Directiva • Rectorado Institucional";

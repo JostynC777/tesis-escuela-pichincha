@@ -32,6 +32,7 @@ import {
   TrendingUp,
   Users,
   CalendarClock,
+  FolderOpen,
   X,
 } from "lucide-react";
 
@@ -167,6 +168,13 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       href: "/dashboard/admin",
       icon: TrendingUp,
       badge: "Rectorado",
+      adminOnly: true,
+    },
+    {
+      name: "Repositorio Drive",
+      href: "/dashboard/admin/drive",
+      icon: FolderOpen,
+      badge: "Directora",
       adminOnly: true,
     },
     {

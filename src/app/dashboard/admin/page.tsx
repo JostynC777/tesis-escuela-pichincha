@@ -532,11 +532,18 @@ export default function AdminExecutiveDashboardPage() {
             </p>
           </div>
 
-          {/* Botones de Acción Directiva */}
           <div className="flex flex-wrap items-center gap-3">
             <Link
+              href="/dashboard/admin/drive"
+              className="min-h-[42px] px-4 py-2 rounded-2xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold transition-all shadow-sm flex items-center gap-2"
+            >
+              <FolderOpen className="w-4 h-4" />
+              <span>Abrir Repositorio Drive</span>
+            </Link>
+
+            <Link
               href="/dashboard/admin/students"
-              className="px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-2"
+              className="min-h-[42px] px-4 py-2 rounded-2xl bg-[#15803D] hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-2"
             >
               <Users className="w-4 h-4" />
               <span>Nómina y Carnets QR</span>
