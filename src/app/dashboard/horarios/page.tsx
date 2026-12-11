@@ -28,6 +28,7 @@ interface HorarioRow {
   docente_id: string | null;
   formato: "pdf" | "excel";
   archivo_url: string;
+  archivo_nombre?: string;
   created_at: string;
   docente?: { id: string; nombres_completos: string } | null;
 }
@@ -208,10 +209,12 @@ export default function HorariosClasesPage() {
     setIsSaving(true);
     try {
       let archivoUrl = editingHorario?.archivo_url || "";
+      let archivoNombre = editingHorario?.archivo_nombre || "";
       let formato: "pdf" | "excel" = editingHorario?.formato || "pdf";
 
       if (formFile) {
         formato = detectFormat(formFile.name, formFile.type);
+        archivoNombre = formFile.name;
         const safeName = formFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
         const storagePath = `${formTipo}/${Date.now()}_${safeName}`;
 
@@ -237,6 +240,7 @@ export default function HorariosClasesPage() {
         docente_id: formTipo === "docente" ? formDocenteId : null,
         formato,
         archivo_url: archivoUrl,
+        archivo_nombre: archivoNombre || formTitulo.trim(),
       };
 
       if (editingHorario) {
