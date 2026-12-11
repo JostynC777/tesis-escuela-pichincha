@@ -253,12 +253,6 @@ export default function DashboardHubPage() {
           icon: CalendarClock,
           color: "bg-emerald-700 hover:bg-emerald-800 text-white",
         },
-        {
-          label: "Planificaciones",
-          href: "/dashboard/teacher/planificaciones",
-          icon: BookOpen,
-          color: "bg-white hover:bg-slate-100 text-slate-800 border border-slate-200",
-        },
       ];
 
   const teacherModules = [

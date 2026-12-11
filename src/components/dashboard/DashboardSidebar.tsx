@@ -145,6 +145,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       href: "/dashboard/teacher/planificaciones",
       icon: BookOpen,
       badge: "PDF Semanal",
+      teacherOnly: true,
     },
     {
       name: "Horarios de Clases",
@@ -194,7 +195,11 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
   ];
 
   const isDocente = activeUser.role.trim().toLowerCase() === "docente";
-  const visibleNavigation = navigation.filter((item) => !(isDocente && item.adminOnly));
+  const visibleNavigation = navigation.filter(
+    (item) =>
+      !(isDocente && (item as any).adminOnly) &&
+      !(!isDocente && (item as any).teacherOnly)
+  );
 
   return (
     <>

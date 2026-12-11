@@ -94,6 +94,8 @@ interface CourseMetric {
   asistenciaHoyPorcentaje: number;
   promedioNotas: number;
   planificacionesSubidas: number;
+  semanasRegistradas: number;
+  semanasVistas: number;
   alertasDece: number;
 }
 
@@ -125,6 +127,7 @@ export default function AdminExecutiveDashboardPage() {
   const [attendances, setAttendances] = useState<Asistencia[]>([]);
   const [grades, setGrades] = useState<Calificacion[]>([]);
   const [plans, setPlans] = useState<Planificacion[]>([]);
+  const [weeklyPlans, setWeeklyPlans] = useState<any[]>([]);
   const [deceAlertsCount, setDeceAlertsCount] = useState<number>(0);
 
   // Estado para la sección de Inspección Directiva
@@ -139,9 +142,9 @@ export default function AdminExecutiveDashboardPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [stRes, cRes, uRes, sRes, dacRes, aRes, gRes, pRes, deceRes] = await Promise.all([
+      const [stRes, cRes, uRes, sRes, dacRes, aRes, gRes, pRes, deceRes, wpRes] = await Promise.all([
         supabase.from("estudiantes").select("*, curso:cursos(nombre, nivel)").order("apellidos"),
-        supabase.from("cursos").select("*, tutor:perfiles_usuarios(id, nombres_completos, correo, carpeta_drive_url)").order("orden"),
+        supabase.from("cursos").select("*, tutor:perfiles_usuarios(id, auth_user_id, nombres_completos, correo, carpeta_drive_url)").order("orden"),
         supabase.from("perfiles_usuarios").select("*").order("nombres_completos"),
         supabase.from("asignaturas").select("*").order("nombre"),
         supabase.from("docente_asignatura_curso").select("*, docente:perfiles_usuarios(nombres_completos, correo), curso:cursos(nombre), asignatura:asignaturas(nombre)"),
@@ -149,6 +152,7 @@ export default function AdminExecutiveDashboardPage() {
         supabase.from("calificaciones").select("*, estudiante:estudiantes(nombres_completos, cedula, curso_id), asignatura:asignaturas(nombre)"),
         supabase.from("planificaciones").select("*, docente:perfiles_usuarios!docente_id(nombres_completos, correo), curso:cursos(nombre), asignatura:asignaturas(nombre)"),
         (supabase as any).from("alertas_dece").select("id", { count: "exact", head: true }),
+        (supabase as any).from("planificaciones_semanas").select("docente_id, curso_id, numero_semana, tema_visto, visto_en"),
       ]);
 
       if (stRes.data) setStudents(stRes.data as unknown as Estudiante[]);
@@ -173,6 +177,11 @@ export default function AdminExecutiveDashboardPage() {
       if (gRes.data) setGrades(gRes.data as unknown as Calificacion[]);
       if (pRes.data) setPlans(pRes.data as unknown as Planificacion[]);
       if (!deceRes.error) setDeceAlertsCount(deceRes.count || 0);
+      if (!wpRes?.error && Array.isArray(wpRes?.data)) {
+        setWeeklyPlans(wpRes.data);
+      } else {
+        setWeeklyPlans([]);
+      }
     } catch (err) {
       console.error("Error al cargar datos ejecutivos de Supabase:", err);
     } finally {
@@ -301,6 +310,20 @@ export default function AdminExecutiveDashboardPage() {
       const tutorDriveUrl = rawDriveUrl ? rawDriveUrl.trim() : null;
       const tutorDriveFolderId = extractDriveFolderId(tutorDriveUrl);
 
+      const tutorAuthId = ((c.tutor as any)?.auth_user_id ||
+        (tutorProfile as any)?.auth_user_id ||
+        "") as string;
+      const matchedWeekly = weeklyPlans.filter(
+        (w) =>
+          w.curso_id === c.id ||
+          (c.tutor_id && w.docente_id === c.tutor_id) ||
+          (tutorAuthId && w.docente_id === tutorAuthId)
+      );
+      const semanasRegistradas = matchedWeekly.length;
+      const semanasVistas = matchedWeekly.filter((w) =>
+        Boolean(w.tema_visto)
+      ).length;
+
       return {
         id: c.id,
         nombre: c.nombre,
@@ -314,10 +337,12 @@ export default function AdminExecutiveDashboardPage() {
         asistenciaHoyPorcentaje: attRate,
         promedioNotas: gradeAvg,
         planificacionesSubidas: coursePlans.length,
+        semanasRegistradas,
+        semanasVistas,
         alertasDece: deceCount,
       };
     });
-  }, [courses, teachers, students, attendances, grades, plans]);
+  }, [courses, teachers, students, attendances, grades, plans, weeklyPlans]);
 
   const selectedCourseMetric = useMemo(() => {
     return courseMetricsList.find((c) => c.id === selectedCourseId) || null;
@@ -1112,13 +1137,6 @@ export default function AdminExecutiveDashboardPage() {
                         <span>Abrir en Google Drive</span>
                       </a>
                     )}
-                    <Link
-                      href="/dashboard/teacher/planificaciones"
-                      className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs transition-colors inline-flex items-center gap-1.5"
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      <span>Gestionar Planificaciones</span>
-                    </Link>
                   </div>
                 </div>
 
@@ -1282,12 +1300,20 @@ export default function AdminExecutiveDashboardPage() {
                     </span>
                   </td>
                   <td className="p-3.5 text-center font-semibold text-slate-600">
-                    {c.planificacionesSubidas > 0 || c.tutorDriveUrl ? (
+                    {c.semanasRegistradas > 0 ||
+                    c.planificacionesSubidas > 0 ||
+                    c.tutorDriveUrl ? (
                       <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
-                        {c.planificacionesSubidas > 0 && (
-                          <span className="text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full text-[11px] font-bold">
-                            {c.planificacionesSubidas} PDF
+                        {c.semanasRegistradas > 0 ? (
+                          <span className="text-[#15803D] bg-[#ECFDF5] border border-[#BBF7D0] px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+                            Cumplido • {c.semanasRegistradas} sem ({c.semanasVistas} vistas)
                           </span>
+                        ) : (
+                          c.planificacionesSubidas > 0 && (
+                            <span className="text-[#15803D] bg-[#ECFDF5] border border-[#BBF7D0] px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+                              Cumplido • {c.planificacionesSubidas} PDF
+                            </span>
+                          )
                         )}
                         {c.tutorDriveUrl && (
                           <button
@@ -1301,7 +1327,9 @@ export default function AdminExecutiveDashboardPage() {
                         )}
                       </div>
                     ) : (
-                      <span className="text-slate-400">Sin registrar</span>
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] text-[11px] font-bold">
+                        Sin entregar
+                      </span>
                     )}
                   </td>
                   <td className="p-3.5 text-right">
