@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
+import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
 import {
   PerfilUsuario,
   Curso,
@@ -483,10 +484,10 @@ export default function AdminExecutiveDashboardPage() {
 
   return (
     <div className="space-y-8 pb-14">
-      {/* =====================================================================
-          CABECERA EJECUTIVA DE RECTORADO
-      ===================================================================== */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm relative overflow-hidden">
+      <div className="hidden print:block mb-4">
+        <EncabezadoOficialPrint />
+      </div>
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm relative overflow-hidden print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-xs font-black mb-2.5">

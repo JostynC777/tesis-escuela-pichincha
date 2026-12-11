@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
+import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
 import { Curso, Asignatura } from "@/types/database.types";
 import { GradeEditorModal, StudentGradeRecord } from "@/components/dashboard/GradeEditorModal";
 import { EarlyWarningBadge } from "@/components/dashboard/EarlyWarningBadge";
@@ -342,6 +343,9 @@ export default function TeacherGradesDashboardPage() {
 
   return (
     <div className="space-y-8 animate-fadeIn">
+      <div className="hidden print:block mb-4">
+        <EncabezadoOficialPrint />
+      </div>
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-emerald-700 text-white shadow-xl flex items-center gap-3 animate-fadeIn">
           <CheckCircle2 className="w-5 h-5 text-emerald-200" />

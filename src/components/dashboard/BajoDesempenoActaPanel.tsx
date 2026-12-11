@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
+import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -1110,53 +1111,11 @@ export function BajoDesempenoActaPanel({
         </div>
       </form>
 
-      <div className="hidden print:block print-only-acta text-black text-[11px] leading-snug space-y-4">
-        <table className="w-full border-collapse border-2 border-black">
-          <tbody>
-            <tr>
-              <td className="border border-black p-2 w-24 text-center align-middle">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/logos/escudo-pichincha.png"
-                  alt="Escudo Unidad Educativa Pichincha"
-                  className="w-16 h-16 object-contain mx-auto"
-                />
-              </td>
-              <td className="border border-black p-2 text-center align-middle">
-                <p className="font-bold uppercase text-xs tracking-wide">
-                  UNIDAD EDUCATIVA &ldquo;PICHINCHA&rdquo;
-                </p>
-                <p className="text-[10px] font-semibold mt-0.5">
-                  ZONA: 9 &nbsp;&nbsp; DISTRITO 17D06 &nbsp;&nbsp; AMIE: 17H01836
-                </p>
-                <p className="text-[10px] mt-0.5">
-                  CORREO: 17h01836@gmail.com / Pichinchalloa@yahoo.es &nbsp;&nbsp; TELÉFONO: 3816134
-                </p>
-                <p className="text-[10px] italic mt-0.5">
-                  &ldquo;Enseñar y aprender con amor, para transformar la educación&rdquo;
-                </p>
-              </td>
-              <td className="border border-black p-2 w-28 text-center align-middle">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/logos/logo-mineduc.png"
-                  alt="Ministerio de Educación, Deporte y Cultura"
-                  className="w-24 h-16 object-contain mx-auto"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div className="border border-black p-2 text-center bg-gray-50">
-          <p className="font-bold uppercase text-xs">
-            RUTA ALERTA TEMPRANA POR BAJO DESEMPEÑO ({form.numero_alerta})
-          </p>
-          <p className="text-[10px] mt-0.5">
-            Mes: {form.mes} • Fecha Informe: {form.fecha_generacion} • Inicio:{" "}
-            {form.fecha_inicio || "—"} • Término: {form.fecha_termino || "—"}
-          </p>
-        </div>
+      <div
+        className="hidden print:block print-only-acta text-black text-[11px] leading-snug space-y-4"
+        style={{ fontFamily: '"Times New Roman", Georgia, serif' }}
+      >
+        <EncabezadoOficialPrint />
 
         <div className="border border-black p-2.5 space-y-1">
           <p className="font-bold uppercase border-b border-black pb-1">
@@ -1169,6 +1128,8 @@ export function BajoDesempenoActaPanel({
             <p><strong>Trimestre:</strong> Trimestre {form.trimestre} ({form.anio_lectivo})</p>
             <p><strong>Ciudad / Distrito:</strong> {form.ciudad_provincia} • {form.distrito_circuito}</p>
             <p><strong>Docente Tutor:</strong> {form.docente_tutor || "—"}</p>
+            <p><strong>Nro. Alerta / Mes:</strong> {form.numero_alerta} • {form.mes}</p>
+            <p><strong>Fecha Informe:</strong> {form.fecha_generacion}</p>
           </div>
         </div>
 

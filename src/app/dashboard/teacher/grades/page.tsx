@@ -9,6 +9,7 @@ import {
   ActaPrefillContext,
   BajoDesempenoActaPanel,
 } from "@/components/dashboard/BajoDesempenoActaPanel";
+import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
 import {
   ClipboardList,
   CheckCircle2,
@@ -360,6 +361,11 @@ export default function TeacherGradesPage() {
 
   return (
     <div className="space-y-6 pb-12">
+      {!showActaModal && (
+        <div className="hidden print:block mb-4">
+          <EncabezadoOficialPrint />
+        </div>
+      )}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm">
         <div>
           <div className="flex items-center gap-2 mb-2">
@@ -869,7 +875,7 @@ export default function TeacherGradesPage() {
         </div>
       </div>
 
-      <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-5 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="print:hidden sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-5 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="text-xs text-slate-600 font-medium flex flex-wrap items-center gap-2">
           <span className="font-black text-slate-900">{selectedCourseName}</span>
           <span>•</span>

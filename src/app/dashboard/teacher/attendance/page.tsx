@@ -5,6 +5,7 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
+import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
 import { Curso, Estudiante } from "@/types/database.types";
 import {
   QrCode,
@@ -526,6 +527,9 @@ export default function HybridAttendancePage() {
 
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
+      <div className="hidden print:block mb-4">
+        <EncabezadoOficialPrint />
+      </div>
       {/* Toast de Alerta */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-slate-900 text-white shadow-2xl flex items-center gap-3 border border-slate-700 animate-slide-up text-xs font-semibold">
@@ -924,7 +928,7 @@ export default function HybridAttendancePage() {
         )}
       </div>
 
-      <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-5 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="print:hidden sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-5 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="text-xs text-slate-600 font-medium flex flex-wrap items-center gap-2">
           <span className="font-black text-slate-900">Fecha activa: {todayIso}</span>
           <span>•</span>

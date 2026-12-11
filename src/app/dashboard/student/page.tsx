@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
 import { formatGrade, getMinEducGradeScale } from "@/lib/utils";
+import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
 import { Curso, Estudiante } from "@/types/database.types";
 import {
   BookOpen,
@@ -16,6 +17,7 @@ import {
   AlertTriangle,
   Phone,
   Eye,
+  Printer,
 } from "lucide-react";
 
 interface SubjectGradeSummary {
@@ -281,7 +283,9 @@ export default function StudentFamilyDashboardPage() {
 
   return (
     <div className="space-y-8 animate-fadeIn">
-      {/* Barra de Previsualización para Docente / Admin / Rectorado */}
+      <div className="hidden print:block mb-4">
+        <EncabezadoOficialPrint />
+      </div>
       {isStaffPreview && (
         <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs text-blue-900">
@@ -438,9 +442,19 @@ export default function StudentFamilyDashboardPage() {
                 </p>
               </div>
 
-              <span className="text-xs font-bold text-blue-800 bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-100">
-                Año Lectivo 2026 - 2027
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-blue-800 bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-100">
+                  Año Lectivo 2026 - 2027
+                </span>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="print:hidden min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold shadow-sm transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Imprimir Libreta</span>
+                </button>
+              </div>
             </div>
 
             {loadingStudentData ? (

@@ -94,6 +94,11 @@ html.dark .text-slate-600 {
   color: #cbd5e1 !important;
 }
 
+@page {
+  size: auto;
+  margin: 12mm;
+}
+
 @media print {
   aside,
   header,
@@ -112,6 +117,7 @@ html.dark .text-slate-600 {
   .print-only-acta {
     display: block !important;
     width: 100% !important;
+    font-family: "Times New Roman", Georgia, serif !important;
   }
 }
 
