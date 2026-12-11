@@ -428,7 +428,7 @@ export default function LoginPage() {
               <img
                 src="/logos/escudo-pichincha.png"
                 alt='Escudo Unidad Educativa "Pichincha"'
-                className="h-44 w-44 object-contain drop-shadow-lg"
+                className="h-48 w-48 object-contain drop-shadow-lg"
               />
             </div>
 
@@ -467,13 +467,15 @@ export default function LoginPage() {
 
         {/* Barra Superior Derecha */}
         <div className="flex items-center justify-between w-full pb-4">
-          <div className="flex items-center gap-2 lg:hidden">
-            <div className="h-9 w-9 rounded-xl bg-blue-700 text-white flex items-center justify-center shadow-sm">
-              <School className="w-5 h-5" />
-            </div>
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <img
+              src="/logos/escudo-pichincha.png"
+              alt='Escudo Unidad Educativa "Pichincha"'
+              className="h-9 w-9 object-contain shrink-0"
+            />
             <div className="flex flex-col">
               <span className="text-sm font-black text-slate-900 leading-tight">
-                Escuela Pichincha
+                Unidad Educativa &quot;Pichincha&quot;
               </span>
               <span className="text-[10px] text-slate-500 font-bold">
                 Lloa • AMIE 17H01836
@@ -494,10 +496,6 @@ export default function LoginPage() {
         <div className="w-full max-w-md mx-auto my-auto py-8">
 
           <div className="text-center sm:text-left mb-8">
-            <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-blue-50 text-blue-700 mb-4 border border-blue-100">
-              <School className="w-6 h-6" />
-            </div>
-
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
               Iniciar Sesión
             </h2>
