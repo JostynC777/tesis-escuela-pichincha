@@ -74,6 +74,7 @@ export default function TeacherProfilePage() {
   const [teacherAuthId, setTeacherAuthId] = useState<string>("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false);
   const [avatarFeedback, setAvatarFeedback] = useState<{
     type: "success" | "error";
     message: string;
@@ -390,6 +391,25 @@ export default function TeacherProfilePage() {
     setUploadingAvatar(true);
     setAvatarFeedback(null);
     try {
+      const folderIds = Array.from(
+        new Set([teacherAuthId, teacherProfile.id].filter(Boolean))
+      );
+
+      for (const folderId of folderIds) {
+        const { data: listedFiles } = await supabase.storage
+          .from("avatars")
+          .list(folderId);
+
+        if (listedFiles && listedFiles.length > 0) {
+          const paths = listedFiles
+            .filter((f) => Boolean(f.name))
+            .map((f) => `${folderId}/${f.name}`);
+          if (paths.length > 0) {
+            await supabase.storage.from("avatars").remove(paths);
+          }
+        }
+      }
+
       const { error } = await (supabase as any)
         .from("perfiles_usuarios")
         .update({ avatar_url: null })
@@ -397,6 +417,7 @@ export default function TeacherProfilePage() {
       if (error) throw error;
 
       setAvatarUrl(null);
+      setConfirmRemoveAvatar(false);
       setTeacherProfile((prev: any) =>
         prev ? { ...prev, avatar_url: null } : prev
       );
@@ -405,12 +426,12 @@ export default function TeacherProfilePage() {
       }
       setAvatarFeedback({
         type: "success",
-        message: "Foto de perfil eliminada.",
+        message: "Foto de perfil eliminada correctamente.",
       });
     } catch (err: any) {
       setAvatarFeedback({
         type: "error",
-        message: err?.message || "No se pudo quitar la foto de perfil.",
+        message: err?.message || "No se pudo eliminar la foto de perfil.",
       });
     } finally {
       setUploadingAvatar(false);
@@ -457,16 +478,37 @@ export default function TeacherProfilePage() {
                       className="hidden"
                     />
                   </label>
-                  {avatarUrl && (
+                  {avatarUrl && !confirmRemoveAvatar && (
                     <button
                       type="button"
-                      onClick={handleRemoveAvatar}
+                      onClick={() => setConfirmRemoveAvatar(true)}
                       disabled={uploadingAvatar}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors disabled:opacity-50"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FEF2F2] hover:bg-rose-100 text-[#B91C1C] border border-[#FECACA] text-[11px] font-bold transition-colors disabled:opacity-50"
                     >
                       <Trash2 className="w-3 h-3" />
-                      <span>Quitar foto</span>
+                      <span>Eliminar foto</span>
                     </button>
+                  )}
+                  {avatarUrl && confirmRemoveAvatar && (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleRemoveAvatar}
+                        disabled={uploadingAvatar}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#B91C1C] hover:bg-red-800 text-white text-[11px] font-bold transition-colors disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>{uploadingAvatar ? "Eliminando..." : "Confirmar"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveAvatar(false)}
+                        disabled={uploadingAvatar}
+                        className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors disabled:opacity-50"
+                      >
+                        <span>Cancelar</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
