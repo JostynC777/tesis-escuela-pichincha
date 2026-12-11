@@ -173,12 +173,19 @@ export default function AlertaDesempenoPage() {
               <span>Ir a Registro de Calificaciones (70/10/20)</span>
             </Link>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-amber-100 text-amber-800">
+              <div className="p-2 rounded-xl bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <span>Alerta de Desempeño (&lt; 7) y Acta Oficial</span>
             </h1>
           </div>
+          <Link
+            href="/dashboard/teacher/grades"
+            className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold shadow-sm transition-colors w-fit"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Ir a Registro de Notas</span>
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">

@@ -211,6 +211,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
+        <div className="h-[3px] w-full crest-accent-bar shrink-0 print:hidden" />
         <div className="flex-1 overflow-y-auto">
           {/* Logo Brand */}
           <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 bg-slate-50/70">

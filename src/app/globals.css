@@ -5,6 +5,22 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  --pichincha-azul: #103b8c;
+  --pichincha-azul-hover: #0d2f70;
+  --pichincha-acento: #1d4ed8;
+  --lloa-verde: #15803d;
+  --lloa-verde-bg: #ecfdf5;
+  --lloa-verde-borde: #bbf7d0;
+  --antorcha-dorado: #d97706;
+  --antorcha-dorado-bg: #fffbeb;
+  --antorcha-dorado-borde: #fde68a;
+  --alerta-rojo: #b91c1c;
+  --alerta-rojo-bg: #fef2f2;
+  --alerta-rojo-borde: #fecaca;
+}
+
+.crest-accent-bar {
+  background: linear-gradient(90deg, #103b8c 0%, #d97706 52%, #15803d 100%);
 }
 
 body {

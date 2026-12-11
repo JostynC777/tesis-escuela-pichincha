@@ -19,6 +19,7 @@ import {
   CalendarClock,
   Sparkles,
   FolderOpen,
+  User,
 } from "lucide-react";
 
 interface DashboardMetrics {
@@ -368,36 +369,127 @@ export default function DashboardHubPage() {
         </div>
       </div>
 
-      {/* Barra de Accesos Rápidos adaptada al rol */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-          <Sparkles className="w-4 h-4 text-blue-700" />
-          <span>Accesos Rápidos:</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {quickActions.map((act) => {
-            const ActIcon = act.icon;
-            return (
-              <Link
-                key={act.href}
-                href={act.href}
-                className={`min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all active:scale-[0.98] ${act.color}`}
-              >
-                <ActIcon className="w-4 h-4" />
-                <span>{act.label}</span>
-              </Link>
-            );
-          })}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <Sparkles className="w-4 h-4 text-[#103B8C]" />
+            <span>Accesos Directos</span>
+          </div>
           <a
             href={INSTITUTIONAL_INFO.driveFormatosUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200"
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition-all bg-[#FFFBEB] hover:bg-amber-100 text-[#D97706] border border-[#FDE68A] w-fit"
           >
-            <FolderOpen className="w-4 h-4 text-amber-700" />
+            <FolderOpen className="w-4 h-4" />
             <span>Drive Formatos Institucionales</span>
           </a>
         </div>
+
+        {isDocente ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <Link
+              href="/dashboard/teacher/attendance"
+              className="min-h-[42px] p-4 rounded-2xl bg-white border border-slate-200 border-t-4 border-t-[#103B8C] hover:shadow-md transition-all flex items-center gap-3 group"
+            >
+              <div className="p-2.5 rounded-xl bg-blue-50 text-[#103B8C] shrink-0">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-black text-slate-900 group-hover:text-[#103B8C] block truncate">
+                  Tomar Asistencia Hoy
+                </span>
+                <span className="text-[11px] text-slate-500 block truncate">
+                  QR y registro diario
+                </span>
+              </div>
+            </Link>
+
+            <Link
+              href="/dashboard/teacher/grades"
+              className="min-h-[42px] p-4 rounded-2xl bg-white border border-slate-200 border-t-4 border-t-[#15803D] hover:shadow-md transition-all flex items-center gap-3 group"
+            >
+              <div className="p-2.5 rounded-xl bg-[#ECFDF5] text-[#15803D] shrink-0">
+                <ClipboardList className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-black text-slate-900 group-hover:text-[#15803D] block truncate">
+                  Registrar Notas
+                </span>
+                <span className="text-[11px] text-slate-500 block truncate">
+                  Trimestral 70/10/20
+                </span>
+              </div>
+            </Link>
+
+            <Link
+              href="/dashboard/teacher/planificaciones"
+              className="min-h-[42px] p-4 rounded-2xl bg-white border border-slate-200 border-t-4 border-t-[#D97706] hover:shadow-md transition-all flex items-center gap-3 group"
+            >
+              <div className="p-2.5 rounded-xl bg-[#FFFBEB] text-[#D97706] shrink-0">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-black text-slate-900 group-hover:text-[#D97706] block truncate">
+                  Mis Planificaciones
+                </span>
+                <span className="text-[11px] text-slate-500 block truncate">
+                  Google Drive y PDF
+                </span>
+              </div>
+            </Link>
+
+            <Link
+              href="/dashboard/horarios"
+              className="min-h-[42px] p-4 rounded-2xl bg-white border border-slate-200 border-t-4 border-t-[#1D4ED8] hover:shadow-md transition-all flex items-center gap-3 group"
+            >
+              <div className="p-2.5 rounded-xl bg-blue-50 text-[#1D4ED8] shrink-0">
+                <CalendarClock className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-black text-slate-900 group-hover:text-[#1D4ED8] block truncate">
+                  Horario General
+                </span>
+                <span className="text-[11px] text-slate-500 block truncate">
+                  Estudiantes y docentes
+                </span>
+              </div>
+            </Link>
+
+            <Link
+              href="/dashboard/teacher/profile"
+              className="min-h-[42px] p-4 rounded-2xl bg-white border border-slate-200 border-t-4 border-t-[#B91C1C] hover:shadow-md transition-all flex items-center gap-3 group"
+            >
+              <div className="p-2.5 rounded-xl bg-[#FEF2F2] text-[#B91C1C] shrink-0">
+                <User className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-black text-slate-900 group-hover:text-[#B91C1C] block truncate">
+                  Mi Perfil / Informe DECE
+                </span>
+                <span className="text-[11px] text-slate-500 block truncate">
+                  Clave, historial y DECE
+                </span>
+              </div>
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {quickActions.map((act) => {
+              const ActIcon = act.icon;
+              return (
+                <Link
+                  key={act.href}
+                  href={act.href}
+                  className={`min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition-all active:scale-[0.98] ${act.color}`}
+                >
+                  <ActIcon className="w-4 h-4" />
+                  <span>{act.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Calendario y Próximos Eventos (Visibilidad Fail-Closed por Rol) */}

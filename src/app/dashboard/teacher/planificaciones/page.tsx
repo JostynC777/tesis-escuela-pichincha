@@ -652,9 +652,9 @@ export default function PlanificacionesSemanalesPage() {
                   href={INSTITUTIONAL_DRIVE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition-colors shadow-sm"
+                  className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition-colors shadow-sm"
                 >
-                  <FolderOpen className="w-4 h-4 text-amber-600" />
+                  <FolderOpen className="w-4 h-4 text-[#D97706]" />
                   <span>Repositorio Drive Institucional</span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                 </a>
@@ -667,9 +667,9 @@ export default function PlanificacionesSemanalesPage() {
                   href={carpetaDriveUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition-colors shadow-sm"
+                  className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition-colors shadow-sm"
                 >
-                  <FolderOpen className="w-4 h-4 text-amber-600" />
+                  <FolderOpen className="w-4 h-4 text-[#D97706]" />
                   <span>Mi Carpeta de Drive</span>
                   <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                 </a>
@@ -686,7 +686,7 @@ export default function PlanificacionesSemanalesPage() {
               setDriveUrlInput("");
               setShowUploadModal(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-blue-700 rounded-xl hover:bg-blue-800 transition-colors shadow-sm"
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#103B8C] rounded-xl hover:bg-[#0D2F70] transition-colors shadow-sm"
           >
             <Upload className="w-4 h-4" />
             <span>Subir Planificación PDF</span>

@@ -569,7 +569,7 @@ export default function StudentManagementPage() {
             <>
               <button
                 onClick={downloadTemplateExcel}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors"
+                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors"
                 title="Descargar formato Excel para rellenar nominas"
               >
                 <FileDown className="w-4 h-4 text-slate-600" />
@@ -578,7 +578,7 @@ export default function StudentManagementPage() {
 
               <button
                 onClick={() => setShowImporterModal(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 transition-colors shadow-sm"
+                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#15803D] bg-[#ECFDF5] border border-[#BBF7D0] rounded-xl hover:bg-emerald-100 transition-colors shadow-sm"
               >
                 <Upload className="w-4 h-4" />
                 <span>Importar desde Excel</span>
@@ -589,7 +589,7 @@ export default function StudentManagementPage() {
                   setStudentToEdit(null);
                   setShowStudentModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-blue-700 rounded-xl hover:bg-blue-800 transition-colors shadow-sm"
+                className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#103B8C] rounded-xl hover:bg-[#0D2F70] transition-colors shadow-sm"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Nuevo Estudiante</span>

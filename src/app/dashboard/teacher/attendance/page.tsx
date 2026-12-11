@@ -550,7 +550,7 @@ export default function HybridAttendancePage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-blue-700 text-white flex items-center justify-center shadow-sm">
+            <div className="h-10 w-10 rounded-xl bg-[#103B8C] text-white flex items-center justify-center shadow-sm">
               <School className="w-5 h-5" />
             </div>
             <div>
@@ -583,7 +583,7 @@ export default function HybridAttendancePage() {
             aria-label="Seleccionar mes de reporte"
             value={reportMonth}
             onChange={(e) => setReportMonth(Number(e.target.value))}
-            className="min-h-[44px] sm:min-h-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
+            className="min-h-[42px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800"
           >
             {MESES_REPORTE.map((mName, idx) => (
               <option key={mName} value={idx}>
@@ -596,7 +596,7 @@ export default function HybridAttendancePage() {
             type="button"
             onClick={handleDownloadMonthlyReport}
             disabled={exportingMonthly || total === 0}
-            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
           >
             <FileSpreadsheet className="w-4 h-4" />
             <span>{exportingMonthly ? "Generando..." : "Imprimir / Descargar Reporte Mensual"}</span>
@@ -775,10 +775,10 @@ export default function HybridAttendancePage() {
               type="button"
               onClick={handleSaveDailyAttendance}
               disabled={isSaving || total === 0}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-colors"
+              className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-colors"
             >
               <Save className="w-4 h-4" />
-              <span>Guardar Asistencia de Hoy</span>
+              <span>Guardar Asistencia Diaria</span>
             </button>
 
             <button
@@ -922,6 +922,36 @@ export default function HybridAttendancePage() {
           </div>
           </>
         )}
+      </div>
+
+      <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-5 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="text-xs text-slate-600 font-medium flex flex-wrap items-center gap-2">
+          <span className="font-black text-slate-900">Fecha activa: {todayIso}</span>
+          <span>•</span>
+          <span className="font-bold text-[#15803D]">
+            {recordedCount} / {total} registrados
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+          <button
+            type="button"
+            onClick={handleDownloadMonthlyReport}
+            disabled={exportingMonthly || total === 0}
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold transition-all flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-[#15803D]" />
+            <span>Reporte Mensual (Excel)</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveDailyAttendance}
+            disabled={isSaving || total === 0}
+            className="min-h-[42px] px-5 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5"
+          >
+            <Save className="w-4 h-4" />
+            <span>{isSaving ? "Guardando..." : "Guardar Asistencia Diaria"}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

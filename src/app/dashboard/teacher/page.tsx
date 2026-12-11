@@ -17,8 +17,6 @@ import {
   Users,
   CheckCircle2,
   Phone,
-  QrCode,
-  BookOpen,
   Loader2,
   KeyRound,
   X,
@@ -419,27 +417,21 @@ export default function TeacherGradesDashboardPage() {
 
             <Link
               href="/dashboard/teacher/grades"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 text-white hover:bg-blue-800 text-xs font-bold transition-all shadow-sm"
+              className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#103B8C] text-white hover:bg-[#0D2F70] text-xs font-bold transition-all shadow-sm"
             >
               <ClipboardList className="w-3.5 h-3.5" />
               <span>Registro Trimestral 70/10/20</span>
             </Link>
 
-            <Link
-              href="/dashboard/teacher/attendance"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 text-blue-800 hover:bg-blue-100 border border-blue-200 text-xs font-bold transition-all shadow-sm"
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              disabled={students.length === 0}
+              className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold transition-all shadow-sm disabled:opacity-50"
             >
-              <QrCode className="w-3.5 h-3.5 text-blue-700" />
-              <span>Módulo Asistencia Híbrida</span>
-            </Link>
-
-            <Link
-              href="/dashboard/teacher/profile"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-800 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold transition-all shadow-sm"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-indigo-700" />
-              <span>Mis Planificaciones</span>
-            </Link>
+              <Download className="w-3.5 h-3.5 text-[#15803D]" />
+              <span>Exportar Sábana</span>
+            </button>
           </div>
         </div>
 
@@ -506,9 +498,9 @@ export default function TeacherGradesDashboardPage() {
             <button
               onClick={handleExportCSV}
               disabled={students.length === 0}
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition-colors border border-slate-200 disabled:opacity-50"
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition-colors border border-slate-300 disabled:opacity-50"
             >
-              <Download className="w-3.5 h-3.5 text-blue-700" />
+              <Download className="w-3.5 h-3.5 text-[#103B8C]" />
               <span>Exportar Acta</span>
             </button>
           </div>

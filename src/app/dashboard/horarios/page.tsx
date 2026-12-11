@@ -303,7 +303,7 @@ export default function HorariosClasesPage() {
         {isDirective && (
           <button
             onClick={() => openUploadModal(null)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow transition-colors"
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold shadow transition-colors"
           >
             <Upload className="w-4 h-4" />
             <span>Subir Horario (PDF / Excel)</span>
