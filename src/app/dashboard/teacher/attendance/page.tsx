@@ -98,7 +98,16 @@ export default function HybridAttendancePage() {
   const [isExpired, setIsExpired] = useState<boolean>(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(
+    () =>
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Guayaquil",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date()),
+    []
+  );
   const todayFormatted = useMemo(() => {
     return new Date().toLocaleDateString("es-EC", {
       weekday: "long",
@@ -415,7 +424,9 @@ export default function HybridAttendancePage() {
     setIsSaving(true);
     const currentTime = new Date().toTimeString().slice(0, 8);
     try {
-      const records = studentsState.map((st) => ({
+      const markedRows = studentsState.filter((st) => Boolean(st.asistencia_id));
+      const targetRows = markedRows.length > 0 ? markedRows : studentsState;
+      const records = targetRows.map((st) => ({
         estudiante_id: st.id,
         curso_id: selectedCourseId,
         fecha: todayIso,
@@ -428,7 +439,7 @@ export default function HybridAttendancePage() {
         onConflict: "estudiante_id,fecha,curso_id",
       });
       if (error) throw error;
-      triggerToast("Asistencia diaria guardada correctamente");
+      triggerToast(`Asistencia de hoy guardada para ${records.length} estudiante(s)`);
       await fetchAttendanceData(selectedCourseId);
     } catch (err: any) {
       triggerToast("Error al guardar asistencia diaria: " + err.message);
@@ -745,18 +756,40 @@ export default function HybridAttendancePage() {
 
       {/* Tabla de Asistencia en Vivo */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="px-6 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-bold text-slate-900">
               Nómina Diaria de Asistencia
             </h3>
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
               {studentsState.length} alumnos
             </span>
+            <span className="text-xs text-slate-400 flex items-center gap-1 ml-1">
+              <Clock className="w-3.5 h-3.5" />
+              <span>Fecha activa: {todayIso}</span>
+            </span>
           </div>
-          <div className="text-xs text-slate-400 flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5" />
-            <span>Fecha activa: {todayIso}</span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSaveDailyAttendance}
+              disabled={isSaving || total === 0}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <Save className="w-4 h-4" />
+              <span>Guardar Asistencia de Hoy</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadMonthlyReport}
+              disabled={exportingMonthly || total === 0}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>{exportingMonthly ? "Generando..." : "Reporte Mensual (Excel)"}</span>
+            </button>
           </div>
         </div>
 
