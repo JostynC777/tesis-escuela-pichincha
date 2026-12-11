@@ -52,6 +52,8 @@ import {
   RefreshCw,
   Printer,
   ChevronDown,
+  FolderOpen,
+  X,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -68,6 +70,16 @@ import {
   ReferenceLine,
 } from "recharts";
 
+function extractDriveFolderId(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  const folderMatch = trimmed.match(/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([a-zA-Z0-9_-]+)/i);
+  if (folderMatch?.[1]) return folderMatch[1];
+  const idMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
+  if (idMatch?.[1]) return idMatch[1];
+  return null;
+}
+
 interface CourseMetric {
   id: string;
   nombre: string;
@@ -75,6 +87,8 @@ interface CourseMetric {
   orden: number;
   tutorNombre: string;
   tutorCorreo: string;
+  tutorDriveUrl: string | null;
+  tutorDriveFolderId: string | null;
   totalEstudiantes: number;
   asistenciaHoyPorcentaje: number;
   promedioNotas: number;
@@ -117,6 +131,7 @@ export default function AdminExecutiveDashboardPage() {
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
   const [selectedInspectionTab, setSelectedInspectionTab] = useState<"asistencia" | "calificaciones" | "planificaciones">("asistencia");
   const [inspectionSearch, setInspectionSearch] = useState<string>("");
+  const [driveModalCourse, setDriveModalCourse] = useState<CourseMetric | null>(null);
 
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -125,7 +140,7 @@ export default function AdminExecutiveDashboardPage() {
     try {
       const [stRes, cRes, uRes, sRes, dacRes, aRes, gRes, pRes, deceRes] = await Promise.all([
         supabase.from("estudiantes").select("*, curso:cursos(nombre, nivel)").order("apellidos"),
-        supabase.from("cursos").select("*, tutor:perfiles_usuarios(nombres_completos, correo)").order("orden"),
+        supabase.from("cursos").select("*, tutor:perfiles_usuarios(id, nombres_completos, correo, carpeta_drive_url)").order("orden"),
         supabase.from("perfiles_usuarios").select("*").order("nombres_completos"),
         supabase.from("asignaturas").select("*").order("nombre"),
         supabase.from("docente_asignatura_curso").select("*, docente:perfiles_usuarios(nombres_completos, correo), curso:cursos(nombre), asignatura:asignaturas(nombre)"),
@@ -277,6 +292,14 @@ export default function AdminExecutiveDashboardPage() {
 
       const deceCount = courseStudents.filter((s) => s.alerta_dece === "critico" || s.alerta_dece === "moderado").length;
 
+      const tutorProfile = teachers.find((t) => t.id === c.tutor_id);
+      const rawDriveUrl =
+        ((c.tutor as any)?.carpeta_drive_url as string | null | undefined) ||
+        ((tutorProfile as any)?.carpeta_drive_url as string | null | undefined) ||
+        null;
+      const tutorDriveUrl = rawDriveUrl ? rawDriveUrl.trim() : null;
+      const tutorDriveFolderId = extractDriveFolderId(tutorDriveUrl);
+
       return {
         id: c.id,
         nombre: c.nombre,
@@ -284,6 +307,8 @@ export default function AdminExecutiveDashboardPage() {
         orden: c.orden,
         tutorNombre: c.tutor ? c.tutor.nombres_completos : "Por Asignar",
         tutorCorreo: c.tutor ? c.tutor.correo : "",
+        tutorDriveUrl,
+        tutorDriveFolderId,
         totalEstudiantes: courseStudents.length,
         asistenciaHoyPorcentaje: attRate,
         promedioNotas: gradeAvg,
@@ -291,7 +316,11 @@ export default function AdminExecutiveDashboardPage() {
         alertasDece: deceCount,
       };
     });
-  }, [courses, students, attendances, grades, plans]);
+  }, [courses, teachers, students, attendances, grades, plans]);
+
+  const selectedCourseMetric = useMemo(() => {
+    return courseMetricsList.find((c) => c.id === selectedCourseId) || null;
+  }, [courseMetricsList, selectedCourseId]);
 
   // Métricas agregadas por Docente
   const teacherMetricsList: TeacherMetric[] = useMemo(() => {
@@ -797,7 +826,7 @@ export default function AdminExecutiveDashboardPage() {
               }`}
             >
               <BookOpen className="w-4 h-4" />
-              <span>Planificaciones Semanales (PDF)</span>
+              <span>Planificaciones y Drive</span>
               <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px]">
                 {inspectionPlans.length}
               </span>
@@ -1053,20 +1082,68 @@ export default function AdminExecutiveDashboardPage() {
             </div>
           )}
 
-          {/* PESTAÑA 3: PLANIFICACIONES CURRICULARES */}
           {selectedInspectionTab === "planificaciones" && (
-            <div className="space-y-4">
+            <div className="space-y-6">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <FolderOpen className="w-4 h-4 text-emerald-700" />
+                      <h4 className="text-sm font-black text-slate-900">
+                        Planificaciones en Google Drive
+                      </h4>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1">
+                      {selectedCourseMetric
+                        ? `${selectedCourseMetric.nombre} • Tutor: ${selectedCourseMetric.tutorNombre}`
+                        : "Carpeta institucional del docente tutor"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedCourseMetric?.tutorDriveUrl && (
+                      <a
+                        href={selectedCourseMetric.tutorDriveUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors inline-flex items-center gap-1.5 shadow-sm"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Abrir en Google Drive</span>
+                      </a>
+                    )}
+                    <Link
+                      href="/dashboard/teacher/planificaciones"
+                      className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Gestionar Planificaciones</span>
+                    </Link>
+                  </div>
+                </div>
+
+                {selectedCourseMetric?.tutorDriveFolderId ? (
+                  <div className="rounded-xl overflow-hidden border border-emerald-200 bg-white">
+                    <iframe
+                      key={selectedCourseMetric.tutorDriveFolderId}
+                      src={`https://drive.google.com/embeddedfolderview?id=${selectedCourseMetric.tutorDriveFolderId}#list`}
+                      title={`Carpeta Drive ${selectedCourseMetric.nombre}`}
+                      className="w-full h-[380px] border-0"
+                    />
+                  </div>
+                ) : (
+                  <div className="p-6 text-center bg-white border border-slate-200 rounded-xl">
+                    <FolderOpen className="w-7 h-7 text-slate-300 mx-auto mb-2" />
+                    <p className="text-xs font-bold text-slate-700">
+                      El docente tutor aún no tiene una carpeta de Google Drive vinculada.
+                    </p>
+                  </div>
+                )}
+              </div>
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                 <p className="text-slate-500">
                   Planificaciones semanales subidas al bucket de Supabase Storage por los docentes asignados.
                 </p>
-                <Link
-                  href="/dashboard/teacher/planificaciones"
-                  className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold transition-colors flex items-center gap-1.5"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Gestionar Planificaciones</span>
-                </Link>
               </div>
 
               {inspectionPlans.length === 0 ? (
@@ -1204,11 +1281,24 @@ export default function AdminExecutiveDashboardPage() {
                     </span>
                   </td>
                   <td className="p-3.5 text-center font-semibold text-slate-600">
-                    {c.planificacionesSubidas > 0 ? (
-                      <span className="text-emerald-700 font-bold flex items-center justify-center gap-1">
-                        <Check className="w-3 h-3" />
-                        {c.planificacionesSubidas} Entregadas
-                      </span>
+                    {c.planificacionesSubidas > 0 || c.tutorDriveUrl ? (
+                      <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                        {c.planificacionesSubidas > 0 && (
+                          <span className="text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full text-[11px] font-bold">
+                            {c.planificacionesSubidas} PDF
+                          </span>
+                        )}
+                        {c.tutorDriveUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setDriveModalCourse(c)}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition-colors"
+                          >
+                            <FolderOpen className="w-3 h-3" />
+                            <span>Drive Activo</span>
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <span className="text-slate-400">Sin registrar</span>
                     )}
@@ -1578,6 +1668,75 @@ export default function AdminExecutiveDashboardPage() {
           )}
         </div>
       </div>
+
+      {driveModalCourse && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-4xl bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-200 bg-slate-50">
+              <div>
+                <div className="flex items-center gap-2">
+                  <FolderOpen className="w-5 h-5 text-emerald-700" />
+                  <h3 className="text-base font-black text-slate-900">
+                    Carpeta Google Drive • {driveModalCourse.nombre}
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Tutor: {driveModalCourse.tutorNombre}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {driveModalCourse.tutorDriveUrl && (
+                  <a
+                    href={driveModalCourse.tutorDriveUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition-colors inline-flex items-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Abrir en Google Drive</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDriveModalCourse(null)}
+                  className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition-colors"
+                  aria-label="Cerrar"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 sm:p-6 bg-white">
+              {driveModalCourse.tutorDriveFolderId ? (
+                <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
+                  <iframe
+                    src={`https://drive.google.com/embeddedfolderview?id=${driveModalCourse.tutorDriveFolderId}#list`}
+                    title={`Google Drive ${driveModalCourse.nombre}`}
+                    className="w-full h-[460px] border-0"
+                  />
+                </div>
+              ) : (
+                <div className="p-8 text-center bg-slate-50 rounded-2xl border border-slate-200">
+                  <p className="text-sm font-bold text-slate-700 mb-3">
+                    No se pudo previsualizar la carpeta embebida desde este enlace.
+                  </p>
+                  {driveModalCourse.tutorDriveUrl && (
+                    <a
+                      href={driveModalCourse.tutorDriveUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs inline-flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Abrir en Google Drive</span>
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
