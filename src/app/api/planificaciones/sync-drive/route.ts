@@ -38,19 +38,42 @@ class PrivateDriveFolderError extends Error {
   }
 }
 
-function getSupabaseAdmin() {
+function getSupabaseServerClient(token?: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url) {
+    throw new Error("Falta la variable de entorno NEXT_PUBLIC_SUPABASE_URL.");
+  }
+
+  if (serviceKey) {
+    return createClient(url, serviceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+  }
+
+  if (!anonKey) {
     throw new Error(
-      "Faltan variables de entorno NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY."
+      "Faltan variables de entorno SUPABASE_SERVICE_ROLE_KEY o NEXT_PUBLIC_SUPABASE_ANON_KEY."
     );
   }
-  return createClient(url, serviceKey, {
+
+  return createClient(url, anonKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: token
+      ? {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      : undefined,
   });
 }
 
@@ -138,6 +161,20 @@ function extractAccessToken(req: NextRequest): string {
 function extractDriveFolderId(url: string | null | undefined): string | null {
   const raw = (url || "").trim();
   if (!raw) return null;
+
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw);
+      const idParam = parsed.searchParams.get("id");
+      if (idParam && /^[a-zA-Z0-9_-]{10,}$/.test(idParam.trim())) {
+        return idParam.trim();
+      }
+      const pathMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/i);
+      if (pathMatch?.[1]) return pathMatch[1];
+    } catch {
+    }
+  }
+
   const folderMatch = raw.match(/\/folders\/([a-zA-Z0-9_-]+)/i);
   if (folderMatch?.[1]) return folderMatch[1];
   const idMatch = raw.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
@@ -814,10 +851,10 @@ async function crawlDriveFolder(
 }
 
 async function resolveTeacherRows(
-  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  supabaseClient: ReturnType<typeof getSupabaseServerClient>,
   candidateIds: string[]
 ): Promise<{ rows: any[]; error: any }> {
-  const { data, error } = await (supabaseAdmin as any)
+  const { data, error } = await (supabaseClient as any)
     .from("planificaciones_semanas")
     .select("*")
     .in("docente_id", candidateIds)
@@ -827,7 +864,7 @@ async function resolveTeacherRows(
 }
 
 async function saveSingleFileFallback(
-  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  supabaseClient: ReturnType<typeof getSupabaseServerClient>,
   docenteIds: string[],
   existingRow: any | undefined,
   baseFields: Record<string, any>
@@ -843,11 +880,11 @@ async function saveSingleFileFallback(
 
   for (let attempt = 0; attempt < 12; attempt++) {
     const query = existingRow
-      ? (supabaseAdmin as any)
+      ? (supabaseClient as any)
           .from("planificaciones_semanas")
           .update(payload)
           .eq("id", existingRow.id)
-      : (supabaseAdmin as any)
+      : (supabaseClient as any)
           .from("planificaciones_semanas")
           .insert([payload]);
 
@@ -880,31 +917,37 @@ async function saveSingleFileFallback(
 }
 
 async function resolveProfileByAuthUser(
-  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  supabaseClient: ReturnType<typeof getSupabaseServerClient>,
   authUserId: string,
   email?: string | null
 ) {
-  const { data: byId } = await supabaseAdmin
+  const { data: byId } = await supabaseClient
     .from("perfiles_usuarios")
     .select("*")
     .eq("id", authUserId)
     .maybeSingle();
   if (byId) return byId as any;
 
-  const { data: byAuth } = await supabaseAdmin
-    .from("perfiles_usuarios")
-    .select("*")
-    .eq("auth_user_id", authUserId)
-    .maybeSingle();
-  if (byAuth) return byAuth as any;
-
-  if (email) {
-    const { data: byMail } = await supabaseAdmin
+  const cleanEmail = (email || "").trim();
+  if (cleanEmail) {
+    const { data: byMail } = await supabaseClient
       .from("perfiles_usuarios")
       .select("*")
-      .ilike("correo", email.trim())
+      .ilike("correo", cleanEmail)
       .maybeSingle();
     if (byMail) return byMail as any;
+
+    const atIdx = cleanEmail.indexOf("@");
+    if (atIdx > 0) {
+      const prefix = cleanEmail.slice(0, atIdx);
+      const { data: byPrefix } = await supabaseClient
+        .from("perfiles_usuarios")
+        .select("*")
+        .ilike("correo", `${prefix}@%`)
+        .limit(1)
+        .maybeSingle();
+      if (byPrefix) return byPrefix as any;
+    }
   }
 
   return null;
@@ -926,9 +969,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
+    const supabaseClient = getSupabaseServerClient(token);
     const { data: authData, error: authErr } =
-      await supabaseAdmin.auth.getUser(token);
+      await supabaseClient.auth.getUser(token);
 
     if (authErr || !authData?.user) {
       return NextResponse.json(
@@ -944,7 +987,7 @@ export async function POST(req: NextRequest) {
 
     const authUser = authData.user;
     const callerProfile = await resolveProfileByAuthUser(
-      supabaseAdmin,
+      supabaseClient,
       authUser.id,
       authUser.email
     );
@@ -962,7 +1005,7 @@ export async function POST(req: NextRequest) {
 
     let targetProfile: any = callerProfile;
     let candidateDocenteIds: string[] = Array.from(
-      new Set([authUser.id, callerProfile?.id].filter(Boolean))
+      new Set([callerProfile?.id, authUser.id].filter(Boolean))
     ) as string[];
 
     const isDirectorOrAdmin =
@@ -971,23 +1014,13 @@ export async function POST(req: NextRequest) {
       callerRole === "rectorado";
 
     if (requestedDocenteId && isDirectorOrAdmin) {
-      const { data: byDocId } = await supabaseAdmin
+      const { data: byDocId } = await supabaseClient
         .from("perfiles_usuarios")
         .select("*")
         .eq("id", requestedDocenteId)
         .maybeSingle();
 
-      let resolvedTarget: any = byDocId;
-      if (!resolvedTarget) {
-        const { data: byDocAuth } = await supabaseAdmin
-          .from("perfiles_usuarios")
-          .select("*")
-          .eq("auth_user_id", requestedDocenteId)
-          .maybeSingle();
-        resolvedTarget = byDocAuth;
-      }
-
-      if (!resolvedTarget) {
+      if (!byDocId) {
         return NextResponse.json(
           {
             ok: false,
@@ -999,12 +1032,8 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      targetProfile = resolvedTarget;
-      candidateDocenteIds = Array.from(
-        new Set(
-          [resolvedTarget.auth_user_id, resolvedTarget.id].filter(Boolean)
-        )
-      ) as string[];
+      targetProfile = byDocId;
+      candidateDocenteIds = [String(byDocId.id)];
     }
 
     const driveUrl = String(targetProfile?.carpeta_drive_url || "").trim();
@@ -1051,7 +1080,7 @@ export async function POST(req: NextRequest) {
     const detectedItems = crawlResult.items;
 
     const { rows: existingRows } = await resolveTeacherRows(
-      supabaseAdmin,
+      supabaseClient,
       candidateDocenteIds
     );
 
@@ -1096,7 +1125,7 @@ export async function POST(req: NextRequest) {
         ? commonFields
         : { ...commonFields, tema_visto: false, visto_en: null };
 
-      const { error: upsertErr } = await (supabaseAdmin as any)
+      const { error: upsertErr } = await (supabaseClient as any)
         .from("planificaciones_semanas")
         .upsert([upsertPayload], {
           onConflict: "docente_id,drive_file_id,numero_semana",
@@ -1109,7 +1138,7 @@ export async function POST(req: NextRequest) {
 
       if (!usedUpsert) {
         const fallbackRes = await saveSingleFileFallback(
-          supabaseAdmin,
+          supabaseClient,
           candidateDocenteIds,
           existing,
           commonFields
@@ -1121,7 +1150,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { rows: updatedRows, error: finalErr } = await resolveTeacherRows(
-      supabaseAdmin,
+      supabaseClient,
       candidateDocenteIds
     );
     if (finalErr) throw finalErr;

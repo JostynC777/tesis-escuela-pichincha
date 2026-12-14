@@ -144,7 +144,11 @@ export default function AdminDriveRepositoryPage() {
 
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData?.session?.access_token;
+      let accessToken = sessionData?.session?.access_token;
+      if (!accessToken) {
+        const { data: refreshed } = await supabase.auth.refreshSession();
+        accessToken = refreshed?.session?.access_token;
+      }
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
