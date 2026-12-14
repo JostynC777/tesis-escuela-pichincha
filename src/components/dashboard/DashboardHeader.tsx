@@ -12,6 +12,7 @@ import {
   HollyCornerBadge,
   SantaHatBadge,
 } from "@/components/SantaHatBadge";
+import { ClassStartMonitor } from "@/components/dashboard/ClassStartMonitor";
 import {
   Menu,
   Bell,
@@ -549,8 +550,8 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-        {/* Quick Role Switcher pills visible only for admin/rectorado/directora */}
-        {isDirective && (
+          <ClassStartMonitor isDocente={normalizedRole === "docente"} />
+          {isDirective && (
           <div className="hidden lg:flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs">
             <span className="text-[10px] text-slate-500 font-bold uppercase px-2">
               Ver como:
