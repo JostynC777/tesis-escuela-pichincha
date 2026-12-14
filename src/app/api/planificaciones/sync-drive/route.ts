@@ -25,6 +25,19 @@ interface DetectedDrivePlanItem {
   archivo_tipo: string;
 }
 
+interface CrawlResult {
+  privateFolder: boolean;
+  filesFound: number;
+  items: DetectedDrivePlanItem[];
+}
+
+class PrivateDriveFolderError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PrivateDriveFolderError";
+  }
+}
+
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -39,6 +52,87 @@ function getSupabaseAdmin() {
       persistSession: false,
     },
   });
+}
+
+function extractTokenFromCookieValue(rawValue: string): string | null {
+  if (!rawValue) return null;
+  let decoded = rawValue;
+  try {
+    decoded = decodeURIComponent(rawValue);
+  } catch {
+    decoded = rawValue;
+  }
+
+  if (decoded.startsWith("base64-")) {
+    try {
+      decoded = Buffer.from(decoded.slice(7), "base64").toString("utf8");
+    } catch {
+      return null;
+    }
+  }
+
+  if (decoded.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(decoded);
+      if (typeof parsed?.access_token === "string" && parsed.access_token) {
+        return parsed.access_token;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  if (decoded.trim().startsWith("[")) {
+    try {
+      const parsed = JSON.parse(decoded);
+      if (Array.isArray(parsed) && typeof parsed[0] === "string" && parsed[0]) {
+        return parsed[0];
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  if (/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(decoded.trim())) {
+    return decoded.trim();
+  }
+
+  return null;
+}
+
+function extractAccessToken(req: NextRequest): string {
+  const authHeader = req.headers.get("authorization") || "";
+  if (authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+
+  const allCookies = req.cookies.getAll();
+  const directToken = req.cookies.get("sb-access-token")?.value;
+  if (directToken) {
+    return directToken.trim();
+  }
+
+  const chunkGroups = new Map<string, Array<{ index: number; value: string }>>();
+  for (const cookie of allCookies) {
+    const chunkMatch = cookie.name.match(/^(sb-.+-auth-token)(?:\.(\d+))?$/);
+    if (chunkMatch) {
+      const baseName = chunkMatch[1];
+      const idx = chunkMatch[2] ? parseInt(chunkMatch[2], 10) : 0;
+      const list = chunkGroups.get(baseName) || [];
+      list.push({ index: idx, value: cookie.value });
+      chunkGroups.set(baseName, list);
+    }
+  }
+
+  for (const [, parts] of Array.from(chunkGroups.entries())) {
+    parts.sort((a, b) => a.index - b.index);
+    const combined = parts.map((p) => p.value).join("");
+    const extracted = extractTokenFromCookieValue(combined);
+    if (extracted) return extracted;
+  }
+
+  return "";
 }
 
 function extractDriveFolderId(url: string | null | undefined): string | null {
@@ -83,7 +177,9 @@ function isSupportedPlanFile(fileName: string, href: string): boolean {
   if (/docs\.google\.com\/document\//i.test(href)) return true;
   if (
     /drive\.google\.com\/file\/d\//i.test(href) &&
-    !/\.(jpg|jpeg|png|webp|gif|mp4|mov|zip|rar|xlsx|xls|csv)$/i.test(fileName)
+    !/\.(jpg|jpeg|png|webp|gif|mp4|mov|zip|rar|xlsx|xls|csv|pptx|ppt)$/i.test(
+      fileName
+    )
   ) {
     return true;
   }
@@ -105,40 +201,67 @@ function stripFileExtension(fileName: string): string {
 
 function detectWeekFromFilename(fileName: string): number | null {
   const m = fileName.match(
-    /(?:semana|sem)\s*(?:n[°º.]?|#)?\s*(\d{1,2})\b/i
+    /(?:semana|sem)\s*(?:n[°º.]?|#)?\s*(\d{1,2})\b|\bS(\d{1,2})\b/i
   );
-  if (m?.[1]) {
-    const n = parseInt(m[1], 10);
+  const rawNum = m?.[1] || m?.[2];
+  if (rawNum) {
+    const n = parseInt(rawNum, 10);
     if (n >= 1 && n <= 44) return n;
   }
   return null;
 }
 
-function resolveTrimestreLabel(folderTrail: string[]): string {
+function isMonthlyConsolidatedFilename(fileName: string): boolean {
+  const norm = normalizeText(fileName);
+  if (norm.includes("planificaciones de") || norm.includes("planificacion de")) {
+    return true;
+  }
+  return /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|mensual)\b/i.test(
+    norm
+  );
+}
+
+function resolveTrimestreFromText(raw: string): string | null {
+  const norm = normalizeText(raw);
+  if (
+    norm.includes("primer") ||
+    norm.includes("trimestre 1") ||
+    /\b1\s*(er|ro)?\s*trim/i.test(norm) ||
+    /\b1(er|ro)?\b/.test(norm)
+  ) {
+    return "Primer Trimestre";
+  }
+  if (
+    norm.includes("segundo") ||
+    norm.includes("trimestre 2") ||
+    /\b2\s*(do)?\s*trim/i.test(norm) ||
+    /\b2(do)?\b/.test(norm)
+  ) {
+    return "Segundo Trimestre";
+  }
+  if (
+    norm.includes("tercer") ||
+    norm.includes("trimestre 3") ||
+    /\b3\s*(er|ro)?\s*trim/i.test(norm) ||
+    /\b3(er|ro)?\b/.test(norm)
+  ) {
+    return "Tercer Trimestre";
+  }
+  return null;
+}
+
+function resolveTrimestreLabel(
+  folderTrail: string[],
+  fileName?: string
+): string {
   for (let i = folderTrail.length - 1; i >= 0; i--) {
-    const raw = folderTrail[i].trim();
-    const norm = normalizeText(raw);
-    if (
-      norm.includes("primer") ||
-      /\b1(er|ro)?\b/.test(norm) ||
-      norm.includes("trimestre 1")
-    ) {
-      return "Primer Trimestre";
-    }
-    if (
-      norm.includes("segundo") ||
-      /\b2(do)?\b/.test(norm) ||
-      norm.includes("trimestre 2")
-    ) {
-      return "Segundo Trimestre";
-    }
-    if (
-      norm.includes("tercer") ||
-      /\b3(er|ro)?\b/.test(norm) ||
-      norm.includes("trimestre 3")
-    ) {
-      return "Tercer Trimestre";
-    }
+    const matched = resolveTrimestreFromText(folderTrail[i]);
+    if (matched) return matched;
+  }
+
+  if (fileName) {
+    const fromFile = resolveTrimestreFromText(fileName);
+    if (fromFile) return fromFile;
   }
 
   for (let i = folderTrail.length - 1; i >= 0; i--) {
@@ -152,9 +275,37 @@ function resolveTrimestreLabel(folderTrail: string[]): string {
   return "General";
 }
 
+function extractSubjectLabel(cleanName: string, trimestre: string): string {
+  let label = cleanName
+    .replace(/\b(?:primer|segundo|tercer)\s*trim(?:estre|restre)?\b/gi, " ")
+    .replace(/\b[123]\s*(?:er|ro|do)?\s*trim(?:estre|restre)?\b/gi, " ")
+    .replace(/\btrim(?:estre|restre)?\s*[123]\b/gi, " ")
+    .replace(/\bplanificaci[oó]n(?:es)?\b/gi, " ")
+    .replace(/\bmicrocurricular(?:es)?\b/gi, " ")
+    .replace(/[-_–—]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!label) {
+    return trimestre !== "General" ? trimestre : cleanName.slice(0, 32);
+  }
+
+  const norm = normalizeText(label);
+  if (norm === "ccnn" || norm.includes("ciencias naturales")) return "CCNN";
+  if (norm.includes("lengua")) return "Lengua";
+  if (norm.includes("matematica")) return "Matemáticas";
+  if (norm.includes("sociales")) return "Sociales";
+  if (norm === "eca" || norm.includes("artistica")) return "ECA";
+  if (norm.includes("educacion fisica") || norm === "ef") return "Ed. Física";
+  if (norm.includes("ingles")) return "Inglés";
+
+  return label.length > 32 ? `${label.slice(0, 29).trim()}...` : label;
+}
+
 async function listFolderViaApiV3(
   folderId: string,
-  apiKey: string
+  apiKey: string,
+  isRoot = false
 ): Promise<DriveEntryItem[]> {
   const items: DriveEntryItem[] = [];
   let pageToken = "";
@@ -172,6 +323,11 @@ async function listFolderViaApiV3(
     )}${tokenParam}`;
 
     const res = await fetch(url, { cache: "no-store" });
+    if (isRoot && (res.status === 401 || res.status === 403 || res.status === 404)) {
+      throw new PrivateDriveFolderError(
+        "La carpeta de Drive está en modo privado. Cámbiala a Cualquier persona con el enlace (Lector)."
+      );
+    }
     if (!res.ok) break;
     const json = await res.json();
     const files = Array.isArray(json.files) ? json.files : [];
@@ -195,18 +351,38 @@ async function listFolderViaApiV3(
 }
 
 async function listFolderViaEmbeddedHtml(
-  folderId: string
+  folderId: string,
+  isRoot = false
 ): Promise<DriveEntryItem[]> {
   const url = `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(
     folderId
   )}#list`;
   const res = await fetch(url, {
     cache: "no-store",
+    redirect: "follow",
     headers: {
       "User-Agent":
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     },
   });
+
+  const finalUrl = String(res.url || "");
+  const redirectedToLogin =
+    /accounts\.google\.com/i.test(finalUrl) ||
+    /ServiceLogin/i.test(finalUrl);
+
+  if (
+    isRoot &&
+    (redirectedToLogin ||
+      res.status === 401 ||
+      res.status === 403 ||
+      res.status === 404)
+  ) {
+    throw new PrivateDriveFolderError(
+      "La carpeta de Drive está en modo privado. Cámbiala a Cualquier persona con el enlace (Lector)."
+    );
+  }
+
   if (!res.ok) return [];
   const html = await res.text();
 
@@ -225,7 +401,36 @@ async function listFolderViaEmbeddedHtml(
     }
   }
 
+  if (
+    isRoot &&
+    entries.length === 0 &&
+    (/accounts\.google\.com/i.test(html) ||
+      /ServiceLogin/i.test(html) ||
+      /You need access|Solicitar acceso/i.test(html))
+  ) {
+    throw new PrivateDriveFolderError(
+      "La carpeta de Drive está en modo privado. Cámbiala a Cualquier persona con el enlace (Lector)."
+    );
+  }
+
   return entries;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs = 8000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function downloadDriveFileBuffer(
@@ -238,14 +443,18 @@ async function downloadDriveFileBuffer(
       : `https://drive.google.com/uc?export=download&id=${driveFileId}`;
 
   try {
-    const res = await fetch(downloadUrl, {
-      cache: "no-store",
-      redirect: "follow",
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    const res = await fetchWithTimeout(
+      downloadUrl,
+      {
+        cache: "no-store",
+        redirect: "follow",
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        },
       },
-    });
+      8000
+    );
     if (!res.ok) return null;
 
     const contentType = String(res.headers.get("content-type") || "").toLowerCase();
@@ -260,10 +469,14 @@ async function downloadDriveFileBuffer(
       const confirmedUrl = `https://drive.usercontent.google.com/download?id=${driveFileId}&export=download&confirm=${
         confirmMatch[1]
       }${uuidMatch ? `&uuid=${uuidMatch[1]}` : ""}`;
-      const res2 = await fetch(confirmedUrl, {
-        cache: "no-store",
-        redirect: "follow",
-      });
+      const res2 = await fetchWithTimeout(
+        confirmedUrl,
+        {
+          cache: "no-store",
+          redirect: "follow",
+        },
+        8000
+      );
       if (!res2.ok) return null;
       const ab2 = await res2.arrayBuffer();
       if (ab2.byteLength > 20 * 1024 * 1024) return null;
@@ -453,7 +666,7 @@ function parseConsolidatedDocumentWeeks(
 async function crawlDriveFolder(
   rootFolderId: string,
   apiKey?: string
-): Promise<DetectedDrivePlanItem[]> {
+): Promise<CrawlResult> {
   const visitedFolders = new Set<string>();
   const rawFiles: Array<{
     driveFileId: string;
@@ -468,16 +681,17 @@ async function crawlDriveFolder(
     depth: number,
     folderTrail: string[]
   ) {
-    if (depth > 4 || visitedFolders.has(folderId)) return;
+    if (depth > 5 || visitedFolders.has(folderId)) return;
     visitedFolders.add(folderId);
 
+    const isRoot = depth === 0;
     const children = apiKey
-      ? await listFolderViaApiV3(folderId, apiKey)
-      : await listFolderViaEmbeddedHtml(folderId);
+      ? await listFolderViaApiV3(folderId, apiKey, isRoot)
+      : await listFolderViaEmbeddedHtml(folderId, isRoot);
 
     for (const entry of children) {
       if (entry.isFolder) {
-        if (depth < 4 && !shouldSkipFolder(entry.name)) {
+        if (depth < 5 && !shouldSkipFolder(entry.name)) {
           await walk(entry.id, depth + 1, [...folderTrail, entry.name]);
         }
       } else if (
@@ -489,15 +703,23 @@ async function crawlDriveFolder(
           driveFileId: entry.id,
           name: entry.name,
           href: entry.href,
-          trimestre: resolveTrimestreLabel(folderTrail),
+          trimestre: resolveTrimestreLabel(folderTrail, entry.name),
         });
       }
     }
   }
 
-  await walk(rootFolderId, 0, []);
+  try {
+    await walk(rootFolderId, 0, []);
+  } catch (err) {
+    if (err instanceof PrivateDriveFolderError) {
+      return { privateFolder: true, filesFound: 0, items: [] };
+    }
+    throw err;
+  }
 
   const allItems: DetectedDrivePlanItem[] = [];
+  const typeCIndexByTrimestre = new Map<string, number>();
 
   for (const file of rawFiles) {
     const fileType = detectFileType(file.name, file.href);
@@ -521,50 +743,74 @@ async function crawlDriveFolder(
       continue;
     }
 
-    const buffer = await downloadDriveFileBuffer(file.driveFileId, fileType);
-    if (!buffer) {
-      allItems.push({
-        drive_file_id: file.driveFileId,
-        trimestre: file.trimestre,
-        numero_semana: 0,
-        etiqueta_semana: "Consolidado",
-        titulo: cleanName,
-        titulo_tema: cleanName,
-        contenido_resumen: null,
-        archivo_url: previewUrl,
-        archivo_nombre: file.name,
-        archivo_tipo: fileType,
-      });
+    if (isMonthlyConsolidatedFilename(file.name)) {
+      const buffer = await downloadDriveFileBuffer(file.driveFileId, fileType);
+      if (!buffer) {
+        allItems.push({
+          drive_file_id: file.driveFileId,
+          trimestre: file.trimestre,
+          numero_semana: 0,
+          etiqueta_semana: "Consolidado",
+          titulo: cleanName,
+          titulo_tema: cleanName,
+          contenido_resumen: null,
+          archivo_url: previewUrl,
+          archivo_nombre: file.name,
+          archivo_tipo: fileType,
+        });
+        continue;
+      }
+
+      try {
+        const text = await extractTextFromBuffer(buffer, fileType);
+        const parsedWeeks = parseConsolidatedDocumentWeeks(
+          text,
+          file.driveFileId,
+          file.trimestre,
+          file.name,
+          fileType
+        );
+        allItems.push(...parsedWeeks);
+      } catch {
+        allItems.push({
+          drive_file_id: file.driveFileId,
+          trimestre: file.trimestre,
+          numero_semana: 0,
+          etiqueta_semana: "Consolidado",
+          titulo: cleanName,
+          titulo_tema: cleanName,
+          contenido_resumen: null,
+          archivo_url: previewUrl,
+          archivo_nombre: file.name,
+          archivo_tipo: fileType,
+        });
+      }
       continue;
     }
 
-    try {
-      const text = await extractTextFromBuffer(buffer, fileType);
-      const parsedWeeks = parseConsolidatedDocumentWeeks(
-        text,
-        file.driveFileId,
-        file.trimestre,
-        file.name,
-        fileType
-      );
-      allItems.push(...parsedWeeks);
-    } catch {
-      allItems.push({
-        drive_file_id: file.driveFileId,
-        trimestre: file.trimestre,
-        numero_semana: 0,
-        etiqueta_semana: "Consolidado",
-        titulo: cleanName,
-        titulo_tema: cleanName,
-        contenido_resumen: null,
-        archivo_url: previewUrl,
-        archivo_nombre: file.name,
-        archivo_tipo: fileType,
-      });
-    }
+    const nextSeq = (typeCIndexByTrimestre.get(file.trimestre) || 0) + 1;
+    typeCIndexByTrimestre.set(file.trimestre, nextSeq);
+    const subjectLabel = extractSubjectLabel(cleanName, file.trimestre);
+
+    allItems.push({
+      drive_file_id: file.driveFileId,
+      trimestre: file.trimestre,
+      numero_semana: nextSeq,
+      etiqueta_semana: subjectLabel,
+      titulo: cleanName,
+      titulo_tema: cleanName,
+      contenido_resumen: null,
+      archivo_url: previewUrl,
+      archivo_nombre: file.name,
+      archivo_tipo: fileType,
+    });
   }
 
-  return allItems.sort((a, b) => a.numero_semana - b.numero_semana);
+  return {
+    privateFolder: false,
+    filesFound: rawFiles.length,
+    items: allItems.sort((a, b) => a.numero_semana - b.numero_semana),
+  };
 }
 
 async function resolveTeacherRows(
@@ -633,16 +879,49 @@ async function saveSingleFileFallback(
   return { error: null };
 }
 
+async function resolveProfileByAuthUser(
+  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  authUserId: string,
+  email?: string | null
+) {
+  const { data: byId } = await supabaseAdmin
+    .from("perfiles_usuarios")
+    .select("*")
+    .eq("id", authUserId)
+    .maybeSingle();
+  if (byId) return byId as any;
+
+  const { data: byAuth } = await supabaseAdmin
+    .from("perfiles_usuarios")
+    .select("*")
+    .eq("auth_user_id", authUserId)
+    .maybeSingle();
+  if (byAuth) return byAuth as any;
+
+  if (email) {
+    const { data: byMail } = await supabaseAdmin
+      .from("perfiles_usuarios")
+      .select("*")
+      .ilike("correo", email.trim())
+      .maybeSingle();
+    if (byMail) return byMail as any;
+  }
+
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const authHeader = req.headers.get("authorization") || "";
-    const token = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7).trim()
-      : "";
+    const token = extractAccessToken(req);
 
     if (!token) {
       return NextResponse.json(
-        { error: "No autenticado. Inicia sesión nuevamente." },
+        {
+          ok: false,
+          status: "unauthorized",
+          synced: 0,
+          error: "No autenticado. Inicia sesión nuevamente.",
+        },
         { status: 401 }
       );
     }
@@ -653,58 +932,97 @@ export async function POST(req: NextRequest) {
 
     if (authErr || !authData?.user) {
       return NextResponse.json(
-        { error: "Sesión inválida o expirada." },
+        {
+          ok: false,
+          status: "unauthorized",
+          synced: 0,
+          error: "Sesión inválida o expirada.",
+        },
         { status: 401 }
       );
     }
 
     const authUser = authData.user;
+    const callerProfile = await resolveProfileByAuthUser(
+      supabaseAdmin,
+      authUser.id,
+      authUser.email
+    );
+    const callerRole = String(
+      callerProfile?.rol || authUser.user_metadata?.rol || ""
+    )
+      .trim()
+      .toLowerCase();
 
-    let profile: any = null;
-    const { data: byId } = await supabaseAdmin
-      .from("perfiles_usuarios")
-      .select("*")
-      .eq("id", authUser.id)
-      .maybeSingle();
+    const body = await req.json().catch(() => ({}));
+    const requestedDocenteId =
+      typeof body?.docente_id === "string" && body.docente_id.trim()
+        ? body.docente_id.trim()
+        : null;
 
-    if (byId) {
-      profile = byId;
-    } else {
-      const { data: byAuth } = await supabaseAdmin
+    let targetProfile: any = callerProfile;
+    let candidateDocenteIds: string[] = Array.from(
+      new Set([authUser.id, callerProfile?.id].filter(Boolean))
+    ) as string[];
+
+    const isDirectorOrAdmin =
+      callerRole === "directora" ||
+      callerRole === "admin" ||
+      callerRole === "rectorado";
+
+    if (requestedDocenteId && isDirectorOrAdmin) {
+      const { data: byDocId } = await supabaseAdmin
         .from("perfiles_usuarios")
         .select("*")
-        .eq("auth_user_id", authUser.id)
+        .eq("id", requestedDocenteId)
         .maybeSingle();
-      if (byAuth) {
-        profile = byAuth;
-      } else if (authUser.email) {
-        const { data: byMail } = await supabaseAdmin
+
+      let resolvedTarget: any = byDocId;
+      if (!resolvedTarget) {
+        const { data: byDocAuth } = await supabaseAdmin
           .from("perfiles_usuarios")
           .select("*")
-          .ilike("correo", authUser.email.trim())
+          .eq("auth_user_id", requestedDocenteId)
           .maybeSingle();
-        if (byMail) profile = byMail;
+        resolvedTarget = byDocAuth;
       }
+
+      if (!resolvedTarget) {
+        return NextResponse.json(
+          {
+            ok: false,
+            status: "not_found",
+            synced: 0,
+            error: "No se encontró el perfil del docente solicitado.",
+          },
+          { status: 404 }
+        );
+      }
+
+      targetProfile = resolvedTarget;
+      candidateDocenteIds = Array.from(
+        new Set(
+          [resolvedTarget.auth_user_id, resolvedTarget.id].filter(Boolean)
+        )
+      ) as string[];
     }
 
-    const driveUrl = String(profile?.carpeta_drive_url || "").trim();
+    const driveUrl = String(targetProfile?.carpeta_drive_url || "").trim();
     const folderId = extractDriveFolderId(driveUrl);
 
     if (!folderId) {
       return NextResponse.json(
         {
+          ok: false,
+          status: "no_folder",
+          synced: 0,
           error:
-            "El docente autenticado aún no tiene una carpeta de Google Drive vinculada.",
+            "El docente aún no tiene una carpeta de Google Drive vinculada.",
         },
         { status: 400 }
       );
     }
 
-    const candidateDocenteIds = Array.from(
-      new Set([authUser.id, profile?.id].filter(Boolean))
-    ) as string[];
-
-    const body = await req.json().catch(() => ({}));
     const cursoId =
       typeof body?.curso_id === "string" && body.curso_id.trim()
         ? body.curso_id.trim()
@@ -715,7 +1033,22 @@ export async function POST(req: NextRequest) {
         : null;
 
     const apiKey = process.env.GOOGLE_DRIVE_API_KEY?.trim() || undefined;
-    const detectedItems = await crawlDriveFolder(folderId, apiKey);
+    const crawlResult = await crawlDriveFolder(folderId, apiKey);
+
+    if (crawlResult.privateFolder) {
+      return NextResponse.json(
+        {
+          ok: false,
+          status: "private_folder",
+          synced: 0,
+          error:
+            "La carpeta de Drive está en modo privado. Cámbiala a Cualquier persona con el enlace (Lector).",
+        },
+        { status: 403 }
+      );
+    }
+
+    const detectedItems = crawlResult.items;
 
     const { rows: existingRows } = await resolveTeacherRows(
       supabaseAdmin,
@@ -732,6 +1065,8 @@ export async function POST(req: NextRequest) {
 
     const preferredDocenteId =
       existingRows[0]?.docente_id || candidateDocenteIds[0];
+
+    let totalGuardados = 0;
 
     for (const item of detectedItems) {
       const compositeKey = `${item.drive_file_id}::${item.numero_semana}`;
@@ -769,15 +1104,19 @@ export async function POST(req: NextRequest) {
 
       if (!upsertErr) {
         usedUpsert = true;
+        totalGuardados += 1;
       }
 
       if (!usedUpsert) {
-        await saveSingleFileFallback(
+        const fallbackRes = await saveSingleFileFallback(
           supabaseAdmin,
           candidateDocenteIds,
           existing,
           commonFields
         );
+        if (!fallbackRes.error) {
+          totalGuardados += 1;
+        }
       }
     }
 
@@ -789,12 +1128,18 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      synced_count: detectedItems.length,
+      status: "synced",
+      synced: totalGuardados,
+      filesFound: crawlResult.filesFound,
+      synced_count: totalGuardados,
       semanas: updatedRows,
     });
   } catch (err: any) {
     return NextResponse.json(
       {
+        ok: false,
+        status: "error",
+        synced: 0,
         error:
           err?.message ||
           "Error inesperado al sincronizar planificaciones desde Google Drive.",

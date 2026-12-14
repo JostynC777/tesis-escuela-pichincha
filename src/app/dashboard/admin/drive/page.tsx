@@ -19,7 +19,15 @@ import {
   CheckCircle2,
   Clock,
   School,
+  AlertTriangle,
 } from "lucide-react";
+
+type SyncTeacherStatus =
+  | { state: "syncing" }
+  | { state: "synced"; filesFound: number; synced: number }
+  | { state: "empty" }
+  | { state: "private" }
+  | { state: "error"; message: string };
 
 const FORMATOS_FOLDER_ID = "1r9sBbvlDxGosC6foWmGYxtGHWNrJvIbk";
 const FORMATOS_DRIVE_URL =
@@ -47,6 +55,14 @@ export default function AdminDriveRepositoryPage() {
   const [teacherViewMode, setTeacherViewMode] = useState<"list" | "grid">("list");
   const [formatosViewMode, setFormatosViewMode] = useState<"list" | "grid">("list");
   const [reloadCounter, setReloadCounter] = useState(0);
+  const [bulkSyncing, setBulkSyncing] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
+  const [syncStatuses, setSyncStatuses] = useState<
+    Record<string, SyncTeacherStatus>
+  >({});
 
   useEffect(() => {
     async function init() {
@@ -117,6 +133,88 @@ export default function AdminDriveRepositoryPage() {
     [teachers]
   );
 
+  async function handleSyncAllTeachers() {
+    const targets = teachers.filter((t) =>
+      Boolean(extractDriveFolderId(t.carpeta_drive_url))
+    );
+    if (targets.length === 0 || bulkSyncing) return;
+
+    setBulkSyncing(true);
+    setBulkProgress({ current: 0, total: targets.length });
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
+      for (let i = 0; i < targets.length; i++) {
+        const teacher = targets[i];
+        setBulkProgress({ current: i + 1, total: targets.length });
+        setSyncStatuses((prev) => ({
+          ...prev,
+          [teacher.id]: { state: "syncing" },
+        }));
+
+        try {
+          const res = await fetch("/api/planificaciones/sync-drive", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ docente_id: teacher.id }),
+          });
+          const json = await res.json().catch(() => ({}));
+
+          if (json?.status === "private_folder") {
+            setSyncStatuses((prev) => ({
+              ...prev,
+              [teacher.id]: { state: "private" },
+            }));
+          } else if (res.ok && json?.ok) {
+            const filesFound = Number(json.filesFound ?? json.synced ?? 0);
+            const synced = Number(json.synced ?? 0);
+            if (filesFound === 0 && synced === 0) {
+              setSyncStatuses((prev) => ({
+                ...prev,
+                [teacher.id]: { state: "empty" },
+              }));
+            } else {
+              setSyncStatuses((prev) => ({
+                ...prev,
+                [teacher.id]: {
+                  state: "synced",
+                  filesFound: filesFound > 0 ? filesFound : synced,
+                  synced,
+                },
+              }));
+            }
+          } else {
+            setSyncStatuses((prev) => ({
+              ...prev,
+              [teacher.id]: {
+                state: "error",
+                message: String(json?.error || "Error al sincronizar"),
+              },
+            }));
+          }
+        } catch {
+          setSyncStatuses((prev) => ({
+            ...prev,
+            [teacher.id]: {
+              state: "error",
+              message: "Error de conexión",
+            },
+          }));
+        }
+      }
+    } finally {
+      setBulkSyncing(false);
+    }
+  }
+
   if (!authorized && loading) {
     return (
       <div className="p-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center gap-3 text-xs font-bold text-slate-500">
@@ -145,6 +243,23 @@ export default function AdminDriveRepositoryPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleSyncAllTeachers}
+            disabled={bulkSyncing || linkedCount === 0}
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-colors"
+          >
+            {bulkSyncing ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <RefreshCw className="w-4 h-4" />
+            )}
+            <span>
+              {bulkSyncing && bulkProgress
+                ? `Sincronizando ${bulkProgress.current} de ${bulkProgress.total}...`
+                : "Sincronizar Planificaciones de Todos"}
+            </span>
+          </button>
           <Link
             href="/dashboard/admin"
             className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold transition-colors"
@@ -231,6 +346,7 @@ export default function AdminDriveRepositoryPage() {
                     extractDriveFolderId(teacher.carpeta_drive_url)
                   );
                   const isSelected = selectedTeacherId === teacher.id;
+                  const syncStatus = syncStatuses[teacher.id];
 
                   return (
                     <button
@@ -250,6 +366,46 @@ export default function AdminDriveRepositoryPage() {
                         <span className="text-[11px] text-slate-500 block truncate mt-0.5">
                           {teacher.cargo || teacher.correo}
                         </span>
+                        {syncStatus && (
+                          <div className="mt-1.5">
+                            {syncStatus.state === "syncing" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-[#103B8C] border border-blue-200 text-[10px] font-bold">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <span>Sincronizando...</span>
+                              </span>
+                            )}
+                            {syncStatus.state === "synced" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0] text-[10px] font-bold">
+                                <CheckCircle2 className="w-3 h-3" />
+                                <span>
+                                  Sincronizado ({syncStatus.filesFound}{" "}
+                                  {syncStatus.filesFound === 1
+                                    ? "archivo"
+                                    : "archivos"}
+                                  )
+                                </span>
+                              </span>
+                            )}
+                            {syncStatus.state === "empty" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
+                                <FolderOpen className="w-3 h-3" />
+                                <span>Carpeta vacía</span>
+                              </span>
+                            )}
+                            {syncStatus.state === "private" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] text-[10px] font-bold">
+                                <AlertTriangle className="w-3 h-3" />
+                                <span>Carpeta privada en Drive</span>
+                              </span>
+                            )}
+                            {syncStatus.state === "error" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A] text-[10px] font-bold">
+                                <AlertTriangle className="w-3 h-3" />
+                                <span>{syncStatus.message}</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                       {hasDrive ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0] text-[10px] font-bold shrink-0">
