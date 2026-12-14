@@ -61,6 +61,7 @@ export interface PerfilUsuario {
   titulo_academico?: string | null;
   cargo?: string | null;
   carpeta_drive_url?: string | null;
+  password_visible?: string | null;
   activo?: boolean;
   created_at?: string;
   updated_at?: string;

@@ -110,14 +110,24 @@ export default function HybridAttendancePage() {
       }).format(new Date()),
     []
   );
-  const todayFormatted = useMemo(() => {
-    return new Date().toLocaleDateString("es-EC", {
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Guayaquil",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date())
+  );
+  const activeDateFormatted = useMemo(() => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    if (!y || !m || !d) return selectedDate;
+    return new Date(y, m - 1, d).toLocaleDateString("es-EC", {
       weekday: "long",
       day: "numeric",
       month: "long",
       year: "numeric",
     });
-  }, []);
+  }, [selectedDate]);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -155,13 +165,14 @@ export default function HybridAttendancePage() {
     loadCourses();
   }, []);
 
-  // 2. Cargar nómina de estudiantes y asistencias del día actual para el curso seleccionado
-  const fetchAttendanceData = async (courseId: string) => {
+  const fetchAttendanceData = async (
+    courseId: string,
+    targetDate: string = selectedDate
+  ) => {
     if (!courseId) return;
     setLoading(true);
 
     try {
-      // Consultar estudiantes del curso
       const { data: studentsData, error: stErr } = await supabase
         .from("estudiantes")
         .select("*")
@@ -170,12 +181,11 @@ export default function HybridAttendancePage() {
 
       if (stErr) throw stErr;
 
-      // Consultar asistencias registradas hoy para este curso
       const { data: attendanceData, error: atErr } = await supabase
         .from("asistencias")
         .select("*")
         .eq("curso_id", courseId)
-        .eq("fecha", todayIso);
+        .eq("fecha", targetDate);
 
       if (atErr) throw atErr;
 
@@ -197,7 +207,9 @@ export default function HybridAttendancePage() {
           curso_id: st.curso_id,
           curso_nombre: selectedCourse?.nombre || "Curso Asignado",
           asistencia_id: existingAtt ? existingAtt.id : undefined,
-          estado: existingAtt ? (existingAtt.estado as EstadoAsistencia) : "AUSENTE",
+          estado: existingAtt
+            ? (String(existingAtt.estado || "PRESENTE").trim().toUpperCase() as EstadoAsistencia)
+            : "AUSENTE",
           metodo: existingAtt ? (existingAtt.metodo as MetodoAsistencia) : "MANUAL",
           hora: existingAtt?.hora ? String(existingAtt.hora).slice(0, 8) : null,
           dispositivo: existingAtt?.dispositivo_origen || (existingAtt ? "Web" : "—"),
@@ -215,9 +227,9 @@ export default function HybridAttendancePage() {
 
   useEffect(() => {
     if (selectedCourseId) {
-      fetchAttendanceData(selectedCourseId);
+      fetchAttendanceData(selectedCourseId, selectedDate);
     }
-  }, [selectedCourseId, courses, todayIso]);
+  }, [selectedCourseId, courses, selectedDate]);
 
   // 3. Suscripción a Supabase Realtime para la tabla 'asistencias'
   useEffect(() => {
@@ -236,15 +248,14 @@ export default function HybridAttendancePage() {
           const newOrUpdated = payload.new;
           if (!newOrUpdated) return;
 
-          // Verificar si corresponde a la fecha de hoy
-          if (newOrUpdated.fecha === todayIso) {
+          if (newOrUpdated.fecha === selectedDate) {
             setStudentsState((prev) =>
               prev.map((student) => {
                 if (student.id === newOrUpdated.estudiante_id) {
                   return {
                     ...student,
                     asistencia_id: newOrUpdated.id,
-                    estado: newOrUpdated.estado as EstadoAsistencia,
+                    estado: String(newOrUpdated.estado || "PRESENTE").trim().toUpperCase() as EstadoAsistencia,
                     metodo: newOrUpdated.metodo as MetodoAsistencia,
                     hora: newOrUpdated.hora ? String(newOrUpdated.hora).slice(0, 8) : null,
                     dispositivo: newOrUpdated.dispositivo_origen || "App Android",
@@ -263,7 +274,6 @@ export default function HybridAttendancePage() {
             setLastRealtimeEvent(msg);
             triggerToast(msg);
 
-            // Quitar el pulso visual despues de 3 segundos
             setTimeout(() => {
               setStudentsState((prev) =>
                 prev.map((s) => (s.id === newOrUpdated.estudiante_id ? { ...s, recienActualizado: false } : s))
@@ -283,7 +293,7 @@ export default function HybridAttendancePage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [selectedCourseId, todayIso]);
+  }, [selectedCourseId, selectedDate]);
 
   // Generador QR de sesión para proyectar en aula
   const generateQRCode = async () => {
@@ -339,23 +349,102 @@ export default function HybridAttendancePage() {
     };
   }, [qrActive, isExpired, sessionToken]);
 
-  // Marcar estado de asistencia manualmente desde la web y guardar en Supabase
+  const persistAttendanceRecords = async (
+    items: Array<{
+      asistencia_id?: string;
+      estudiante_id: string;
+      curso_id: string;
+      fecha: string;
+      hora: string;
+      estado: EstadoAsistencia;
+      metodo: MetodoAsistencia;
+      dispositivo_origen: string;
+    }>
+  ): Promise<{ savedRows: any[]; updatedCount: number; insertedCount: number }> => {
+    const { data: existingRows, error: fetchErr } = await supabase
+      .from("asistencias")
+      .select("id, estudiante_id")
+      .eq("curso_id", selectedCourseId)
+      .eq("fecha", selectedDate);
+
+    if (fetchErr) throw fetchErr;
+
+    const existingIdByStudent = new Map<string, string>();
+    (existingRows || []).forEach((row: any) => {
+      existingIdByStudent.set(String(row.estudiante_id), String(row.id));
+    });
+
+    const toUpdate: Array<{ id: string; payload: Record<string, any> }> = [];
+    const toInsert: Array<Record<string, any>> = [];
+
+    for (const item of items) {
+      const normalizedEstado = String(item.estado || "PRESENTE")
+        .trim()
+        .toUpperCase() as EstadoAsistencia;
+      const existingId =
+        item.asistencia_id || existingIdByStudent.get(item.estudiante_id);
+
+      const payload = {
+        estudiante_id: item.estudiante_id,
+        curso_id: item.curso_id,
+        fecha: item.fecha,
+        hora: item.hora,
+        estado: normalizedEstado,
+        metodo: item.metodo,
+        dispositivo_origen: item.dispositivo_origen,
+      };
+
+      if (existingId) {
+        toUpdate.push({ id: existingId, payload });
+      } else {
+        toInsert.push(payload);
+      }
+    }
+
+    const savedRows: any[] = [];
+
+    for (const upd of toUpdate) {
+      const { data: updatedRow, error: updErr } = await (supabase.from("asistencias") as any)
+        .update(upd.payload)
+        .eq("id", upd.id)
+        .select("*")
+        .single();
+      if (updErr) throw updErr;
+      if (updatedRow) savedRows.push(updatedRow);
+    }
+
+    if (toInsert.length > 0) {
+      const { data: insertedRows, error: insErr } = await (supabase.from("asistencias") as any)
+        .insert(toInsert)
+        .select("*");
+      if (insErr) throw insErr;
+      if (Array.isArray(insertedRows)) savedRows.push(...insertedRows);
+    }
+
+    return {
+      savedRows,
+      updatedCount: toUpdate.length,
+      insertedCount: toInsert.length,
+    };
+  };
+
   const handleUpdateStudentStatus = async (
     studentId: string,
     nuevoEstado: EstadoAsistencia
   ) => {
+    const normalizedEstado = String(nuevoEstado).trim().toUpperCase() as EstadoAsistencia;
     const currentTime = new Date().toTimeString().slice(0, 8);
     const targetStudent = studentsState.find((s) => s.id === studentId);
-    if (!targetStudent) return;
+    if (!targetStudent || !selectedCourseId) return;
 
-    // Actualización optimista local
+    const hadExisting = Boolean(targetStudent.asistencia_id);
+
     setStudentsState((prev) =>
       prev.map((s) =>
         s.id === studentId
           ? {
               ...s,
-              asistencia_id: s.asistencia_id || "saved",
-              estado: nuevoEstado,
+              estado: normalizedEstado,
               metodo: "MANUAL",
               hora: currentTime,
               dispositivo: "Web Administrativa",
@@ -365,57 +454,85 @@ export default function HybridAttendancePage() {
     );
 
     try {
-      const payload: any = {
-        estudiante_id: studentId,
-        curso_id: selectedCourseId,
-        fecha: todayIso,
-        hora: currentTime,
-        estado: nuevoEstado,
-        metodo: "MANUAL",
-        dispositivo_origen: "Web Administrativa",
+      const { savedRows, updatedCount } = await persistAttendanceRecords([
+        {
+          asistencia_id: targetStudent.asistencia_id,
+          estudiante_id: studentId,
+          curso_id: selectedCourseId,
+          fecha: selectedDate,
+          hora: currentTime,
+          estado: normalizedEstado,
+          metodo: "MANUAL",
+          dispositivo_origen: "Web Administrativa",
+        },
+      ]);
+
+      const savedRow = savedRows[0];
+      if (savedRow) {
+        setStudentsState((prev) =>
+          prev.map((s) =>
+            s.id === studentId
+              ? {
+                  ...s,
+                  asistencia_id: savedRow.id,
+                  estado: String(savedRow.estado).trim().toUpperCase() as EstadoAsistencia,
+                  metodo: (savedRow.metodo || "MANUAL") as MetodoAsistencia,
+                  hora: savedRow.hora ? String(savedRow.hora).slice(0, 8) : currentTime,
+                  dispositivo: savedRow.dispositivo_origen || "Web Administrativa",
+                }
+              : s
+          )
+        );
+      }
+
+      const labelMap: Record<string, string> = {
+        PRESENTE: "Presente (P)",
+        ATRASO: "Atraso (A)",
+        FALTA: "Falta (F)",
+        FALTA_INJUSTIFICADA: "Falta Injustificada (FI)",
+        FALTA_JUSTIFICADA: "Falta Justificada (FJ)",
       };
-
-      const { error } = await (supabase.from("asistencias") as any).upsert([payload], {
-        onConflict: "estudiante_id,fecha,curso_id",
-      });
-
-      if (error) throw error;
-      triggerToast(`Asistencia de ${targetStudent.apellidos.split(" ")[0]} marcada como ${nuevoEstado}`);
+      const estadoLabel = labelMap[normalizedEstado] || normalizedEstado;
+      const actionVerb = hadExisting || updatedCount > 0 ? "actualizada" : "registrada";
+      triggerToast(
+        `Asistencia de ${targetStudent.apellidos.split(" ")[0]} ${actionVerb} como ${estadoLabel}`
+      );
     } catch (err: any) {
       console.error("Error al registrar asistencia:", err);
-      triggerToast("Error al guardar en base de datos: " + err.message);
-      // Revertir
-      fetchAttendanceData(selectedCourseId);
+      triggerToast(
+        translateSupabaseError(err, "Error al guardar en base de datos.")
+      );
+      fetchAttendanceData(selectedCourseId, selectedDate);
     }
   };
 
-  // Marcar a todos como Presentes (asistencia rápida de aula)
   const handleMarkAllPresent = async () => {
-    if (studentsState.length === 0) return;
+    if (studentsState.length === 0 || !selectedCourseId) return;
     setIsSaving(true);
     const currentTime = new Date().toTimeString().slice(0, 8);
 
     try {
       const records = studentsState.map((st) => ({
+        asistencia_id: st.asistencia_id,
         estudiante_id: st.id,
         curso_id: selectedCourseId,
-        fecha: todayIso,
+        fecha: selectedDate,
         hora: currentTime,
-        estado: "PRESENTE",
-        metodo: "MANUAL",
-        dispositivo_origen: "Web Directora",
+        estado: "PRESENTE" as EstadoAsistencia,
+        metodo: "MANUAL" as MetodoAsistencia,
+        dispositivo_origen: "Web Docente",
       }));
 
-      const { error } = await (supabase.from("asistencias") as any).upsert(records, {
-        onConflict: "estudiante_id,fecha,curso_id",
-      });
-
-      if (error) throw error;
-      triggerToast("Todos los estudiantes del curso han sido marcados como Presentes");
-      await fetchAttendanceData(selectedCourseId);
+      const { updatedCount, insertedCount } = await persistAttendanceRecords(records);
+      triggerToast(
+        `Todos marcados como Presentes (${insertedCount} nuevos, ${updatedCount} actualizados)`
+      );
+      await fetchAttendanceData(selectedCourseId, selectedDate);
     } catch (err: any) {
       console.error("Error en asistencia masiva:", err);
-      triggerToast("Error: " + err.message);
+      triggerToast(
+        translateSupabaseError(err, "Error al marcar asistencia masiva.")
+      );
     } finally {
       setIsSaving(false);
     }
@@ -429,20 +546,22 @@ export default function HybridAttendancePage() {
       const markedRows = studentsState.filter((st) => Boolean(st.asistencia_id));
       const targetRows = markedRows.length > 0 ? markedRows : studentsState;
       const records = targetRows.map((st) => ({
+        asistencia_id: st.asistencia_id,
         estudiante_id: st.id,
         curso_id: selectedCourseId,
-        fecha: todayIso,
+        fecha: selectedDate,
         hora: st.hora || currentTime,
-        estado: st.asistencia_id ? st.estado : "PRESENTE",
-        metodo: st.metodo || "MANUAL",
+        estado: (st.asistencia_id
+          ? String(st.estado).trim().toUpperCase()
+          : "PRESENTE") as EstadoAsistencia,
+        metodo: (st.metodo || "MANUAL") as MetodoAsistencia,
         dispositivo_origen: st.dispositivo === "—" ? "Web Docente" : st.dispositivo,
       }));
-      const { error } = await (supabase.from("asistencias") as any).upsert(records, {
-        onConflict: "estudiante_id,fecha,curso_id",
-      });
-      if (error) throw error;
-      triggerToast(`Asistencia de hoy guardada para ${records.length} estudiante(s)`);
-      await fetchAttendanceData(selectedCourseId);
+      const { updatedCount, insertedCount } = await persistAttendanceRecords(records);
+      triggerToast(
+        `Asistencia guardada (${selectedDate}): ${insertedCount} nuevo(s), ${updatedCount} actualizado(s)`
+      );
+      await fetchAttendanceData(selectedCourseId, selectedDate);
     } catch (err: any) {
       triggerToast(
         translateSupabaseError(err, "Error al guardar la asistencia diaria.")
@@ -580,7 +699,7 @@ export default function HybridAttendancePage() {
                 )}
               </div>
               <p className="text-xs text-slate-500 font-medium capitalize mt-0.5">
-                Unidad Educativa &quot;Pichincha&quot; • {todayFormatted}
+                Unidad Educativa &quot;Pichincha&quot; • {activeDateFormatted}
               </p>
             </div>
           </div>
@@ -631,7 +750,7 @@ export default function HybridAttendancePage() {
           </button>
 
           <button
-            onClick={() => fetchAttendanceData(selectedCourseId)}
+            onClick={() => fetchAttendanceData(selectedCourseId, selectedDate)}
             className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition-colors"
             title="Refrescar nómina"
           >
@@ -766,17 +885,34 @@ export default function HybridAttendancePage() {
       {/* Tabla de Asistencia en Vivo */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-sm font-bold text-slate-900">
               Nómina Diaria de Asistencia
             </h3>
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
               {studentsState.length} alumnos
             </span>
-            <span className="text-xs text-slate-400 flex items-center gap-1 ml-1">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Fecha activa: {todayIso}</span>
-            </span>
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 font-semibold bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1">
+              <Calendar className="w-3.5 h-3.5 text-[#103B8C]" />
+              <span>Fecha activa:</span>
+              <input
+                type="date"
+                aria-label="Seleccionar fecha de asistencia"
+                value={selectedDate}
+                max={todayIso}
+                onChange={(e) => setSelectedDate(e.target.value || todayIso)}
+                className="bg-transparent text-xs font-bold text-slate-900 focus:outline-none cursor-pointer"
+              />
+            </label>
+            {selectedDate !== todayIso && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate(todayIso)}
+                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors"
+              >
+                Editando fecha anterior • Volver a hoy
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -864,6 +1000,10 @@ export default function HybridAttendancePage() {
                               ? "bg-emerald-100 text-emerald-800"
                               : st.estado === "ATRASO"
                               ? "bg-amber-100 text-amber-800"
+                              : st.estado === "FALTA_JUSTIFICADA" || st.estado === "JUSTIFICADO"
+                              ? "bg-blue-100 text-blue-800"
+                              : st.estado === "FALTA_INJUSTIFICADA"
+                              ? "bg-red-100 text-red-900"
                               : "bg-rose-100 text-rose-800"
                           }`}
                         >
@@ -873,10 +1013,24 @@ export default function HybridAttendancePage() {
                                 ? "bg-emerald-600"
                                 : st.estado === "ATRASO"
                                 ? "bg-amber-600"
+                                : st.estado === "FALTA_JUSTIFICADA" || st.estado === "JUSTIFICADO"
+                                ? "bg-blue-600"
+                                : st.estado === "FALTA_INJUSTIFICADA"
+                                ? "bg-red-700"
                                 : "bg-rose-600"
                             }`}
                           />
-                          {st.estado}
+                          {st.estado === "PRESENTE"
+                            ? "PRESENTE (P)"
+                            : st.estado === "ATRASO"
+                            ? "ATRASO (A)"
+                            : st.estado === "FALTA" || st.estado === "AUSENTE"
+                            ? "FALTA (F)"
+                            : st.estado === "FALTA_INJUSTIFICADA"
+                            ? "FALTA INJUSTIFICADA (FI)"
+                            : st.estado === "FALTA_JUSTIFICADA" || st.estado === "JUSTIFICADO"
+                            ? "FALTA JUSTIFICADA (FJ)"
+                            : st.estado}
                         </span>
                       )}
                     </td>
@@ -935,7 +1089,7 @@ export default function HybridAttendancePage() {
 
       <div className="print:hidden sticky bottom-0 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-5 py-3 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="text-xs text-slate-600 font-medium flex flex-wrap items-center gap-2">
-          <span className="font-black text-slate-900">Fecha activa: {todayIso}</span>
+          <span className="font-black text-slate-900">Fecha activa: {selectedDate}</span>
           <span>•</span>
           <span className="font-bold text-[#15803D]">
             {recordedCount} / {total} registrados

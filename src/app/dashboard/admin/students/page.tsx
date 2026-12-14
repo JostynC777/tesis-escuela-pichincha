@@ -81,6 +81,7 @@ export default function StudentManagementPage() {
   const [importStats, setImportStats] = useState<{ total: number; validos: number; invalidos: number } | null>(null);
   const [isSubmittingImport, setIsSubmittingImport] = useState<boolean>(false);
   const [isSavingStudent, setIsSavingStudent] = useState<boolean>(false);
+  const [isDeletingStudent, setIsDeletingStudent] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Notificaciones Toast
@@ -123,13 +124,25 @@ export default function StudentManagementPage() {
         let studentsQuery = supabase
           .from("estudiantes")
           .select("*, curso:cursos(id, nombre, tutor_id), tutor:perfiles_usuarios(id, nombres_completos)")
+          .is("eliminado_en", null)
           .order("apellidos");
 
         if (scope.allowedCourseIds !== null) {
           studentsQuery = studentsQuery.in("curso_id", scope.allowedCourseIds);
         }
 
-        const studentsRes = await studentsQuery;
+        let studentsRes = await studentsQuery;
+        if (studentsRes.error && /eliminado_en/i.test(studentsRes.error.message || "")) {
+          let fallbackQuery = supabase
+            .from("estudiantes")
+            .select("*, curso:cursos(id, nombre, tutor_id), tutor:perfiles_usuarios(id, nombres_completos)")
+            .order("apellidos");
+          if (scope.allowedCourseIds !== null) {
+            fallbackQuery = fallbackQuery.in("curso_id", scope.allowedCourseIds);
+          }
+          studentsRes = await fallbackQuery;
+        }
+        if (studentsRes.error) throw studentsRes.error;
         if (studentsRes.data) setStudents(studentsRes.data as unknown as Estudiante[]);
       }
     } catch (err: any) {
@@ -141,6 +154,18 @@ export default function StudentManagementPage() {
   };
 
   const isAdmin = isAdminUser;
+  const canManageStudents =
+    isAdminUser || (userRole.trim().toLowerCase() === "docente" && courses.length > 0);
+
+  const getAccessToken = async (): Promise<string> => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    let token = sessionData?.session?.access_token || "";
+    if (!token) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      token = refreshed?.session?.access_token || "";
+    }
+    return token;
+  };
 
   useEffect(() => {
     fetchData();
@@ -437,45 +462,54 @@ export default function StudentManagementPage() {
 
     setIsSavingStudent(true);
     try {
-      const codigo_qr = `PICH-${cedula}`;
-      if (studentToEdit) {
-        const { error } = await (supabase.from("estudiantes") as any)
-          .update({
-            cedula,
-            nombres,
-            apellidos,
-            curso_id,
-            tutor_id,
-            codigo_qr,
-            nombre_representante,
-            telefono_representante,
-            alerta_dece,
-            observacion_dece,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", studentToEdit.id);
-
-        if (error) throw error;
-        showToast("Estudiante actualizado correctamente", "success");
-      } else {
-        const { error } = await (supabase.from("estudiantes") as any).insert([
-          {
-            cedula,
-            nombres,
-            apellidos,
-            curso_id,
-            tutor_id,
-            codigo_qr,
-            nombre_representante,
-            telefono_representante,
-            alerta_dece,
-            observacion_dece,
-          },
-        ]);
-
-        if (error) throw error;
-        showToast("Estudiante matriculado con éxito", "success");
+      const accessToken = await getAccessToken();
+      if (!accessToken) {
+        throw new Error("Tu sesión ha expirado. Inicia sesión nuevamente.");
       }
+
+      const res = await fetch("/api/estudiantes", {
+        method: studentToEdit ? "PATCH" : "POST",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          id: studentToEdit?.id,
+          cedula,
+          nombres,
+          apellidos,
+          curso_id,
+          tutor_id,
+          nombre_representante,
+          telefono_representante,
+          alerta_dece,
+          observacion_dece,
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "No se pudo guardar el estudiante.");
+      }
+
+      if (json?.estudiante) {
+        const saved = json.estudiante as Estudiante;
+        if (studentToEdit) {
+          setStudents((prev) =>
+            prev.map((item) => (item.id === saved.id ? saved : item))
+          );
+        } else {
+          setStudents((prev) => [saved, ...prev]);
+        }
+      }
+
+      showToast(
+        studentToEdit
+          ? "Estudiante actualizado correctamente"
+          : "Estudiante matriculado con éxito",
+        "success"
+      );
 
       setShowStudentModal(false);
       setStudentToEdit(null);
@@ -490,25 +524,45 @@ export default function StudentManagementPage() {
     }
   };
 
-  // Eliminar estudiante
   const handleDeleteStudent = async () => {
-    if (!studentToDelete) return;
+    if (!studentToDelete || isDeletingStudent) return;
+    setIsDeletingStudent(true);
     try {
-      const { error } = await (supabase.from("estudiantes") as any)
-        .update({
-          eliminado_en: new Date().toISOString(),
-          eliminado_por: (await supabase.auth.getUser()).data?.user?.id || null,
-          activo: false,
-        })
-        .eq("id", studentToDelete.id);
-      if (error) throw error;
-      showToast(`Estudiante ${studentToDelete.apellidos} enviado a la Papelera`, "info");
+      const accessToken = await getAccessToken();
+      if (!accessToken) {
+        throw new Error("Tu sesión ha expirado. Inicia sesión nuevamente.");
+      }
+
+      const res = await fetch("/api/estudiantes", {
+        method: "DELETE",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ id: studentToDelete.id }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "No se pudo eliminar el estudiante.");
+      }
+
+      const deletedId = studentToDelete.id;
+      const deletedApellidos = studentToDelete.apellidos;
+      setStudents((prev) => prev.filter((item) => item.id !== deletedId));
       setShowDeleteModal(false);
       setStudentToDelete(null);
+      showToast(`Estudiante ${deletedApellidos} eliminado correctamente`, "success");
       await fetchData();
     } catch (err: any) {
       console.error("Error al eliminar:", err);
-      showToast("Error al eliminar estudiante: " + err.message, "error");
+      showToast(
+        translateSupabaseError(err, "Error al eliminar estudiante."),
+        "error"
+      );
+    } finally {
+      setIsDeletingStudent(false);
     }
   };
 
@@ -579,7 +633,7 @@ export default function StudentManagementPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {isAdmin && (
+          {canManageStudents && (
             <>
               <button
                 onClick={downloadTemplateExcel}
@@ -886,7 +940,7 @@ export default function StudentManagementPage() {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-                        {isAdmin && (
+                        {canManageStudents && (
                           <>
                             <button
                               onClick={() => {
@@ -1352,19 +1406,23 @@ export default function StudentManagementPage() {
             </p>
             <div className="flex items-center justify-center gap-3 mt-5">
               <button
+                type="button"
+                disabled={isDeletingStudent}
                 onClick={() => {
                   setShowDeleteModal(false);
                   setStudentToDelete(null);
                 }}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
+                type="button"
+                disabled={isDeletingStudent}
                 onClick={handleDeleteStudent}
-                className="px-4 py-2 text-xs font-bold text-white bg-rose-700 hover:bg-rose-800 rounded-xl shadow-sm"
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-700 hover:bg-rose-800 rounded-xl shadow-sm disabled:opacity-50"
               >
-                Sí, Eliminar
+                {isDeletingStudent ? "Eliminando..." : "Sí, Eliminar"}
               </button>
             </div>
           </div>

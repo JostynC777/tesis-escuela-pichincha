@@ -70,6 +70,8 @@ import {
   Globe,
   Copy,
   History,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
@@ -133,6 +135,9 @@ export default function AdminSettingsPage() {
   // Modales
   const [showTeacherModal, setShowTeacherModal] = useState<boolean>(false);
   const [editingTeacher, setEditingTeacher] = useState<PerfilUsuario | null>(null);
+  const [teacherPassword, setTeacherPassword] = useState<string>("");
+  const [showTeacherPassword, setShowTeacherPassword] = useState<boolean>(false);
+  const [savingTeacher, setSavingTeacher] = useState<boolean>(false);
 
   const [driveModalTeacher, setDriveModalTeacher] = useState<PerfilUsuario | null>(null);
   const [driveUrlDraft, setDriveUrlDraft] = useState<string>("");
@@ -467,6 +472,8 @@ export default function AdminSettingsPage() {
   // --------------------------------------------------------------------------
   const handleSaveTeacher = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (savingTeacher) return;
+
     const formData = new FormData(e.currentTarget);
     const cedula = String(formData.get("cedula") || "").trim();
     const nombres_completos = String(formData.get("nombres_completos") || "").trim();
@@ -475,53 +482,77 @@ export default function AdminSettingsPage() {
     const cargo = String(formData.get("cargo") || "Docente Titular").trim();
     const titulo_academico = String(formData.get("titulo_academico") || "").trim() || null;
     const rol = String(formData.get("rol") || "docente") as "admin" | "docente";
+    const cleanPassword = teacherPassword.trim();
 
     if (!nombres_completos || !correo) {
       showToast("Nombres completos y correo son requeridos", "error");
       return;
     }
 
+    if (!editingTeacher && cleanPassword.length < 6) {
+      showToast("Ingresa una contraseña inicial de al menos 6 caracteres", "error");
+      return;
+    }
+
+    if (editingTeacher && cleanPassword && cleanPassword.length < 6) {
+      showToast("La nueva contraseña debe tener al menos 6 caracteres", "error");
+      return;
+    }
+
+    setSavingTeacher(true);
     try {
-      if (editingTeacher) {
-        const { error } = await (supabase.from("perfiles_usuarios") as any)
-          .update({
-            cedula: cedula || null,
-            nombres_completos,
-            correo,
-            telefono,
-            cargo,
-            titulo_academico,
-            rol,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", editingTeacher.id);
-
-        if (error) throw error;
-        showToast("Docente actualizado exitosamente", "success");
-      } else {
-        const { error } = await (supabase.from("perfiles_usuarios") as any).insert([
-          {
-            cedula: cedula || null,
-            nombres_completos,
-            correo,
-            telefono,
-            cargo,
-            titulo_academico,
-            rol,
-            activo: true,
-          },
-        ]);
-
-        if (error) throw error;
-        showToast(`Credenciales y perfil creados para ${nombres_completos}`, "success");
+      const { data: sessionData } = await supabase.auth.getSession();
+      let accessToken = sessionData?.session?.access_token || "";
+      if (!accessToken) {
+        const { data: refreshed } = await supabase.auth.refreshSession();
+        accessToken = refreshed?.session?.access_token || "";
       }
+      if (!accessToken) {
+        throw new Error("Tu sesión ha expirado. Inicia sesión nuevamente.");
+      }
+
+      const res = await fetch("/api/admin/docentes/actualizar", {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          id: editingTeacher?.id || null,
+          cedula: cedula || null,
+          nombres_completos,
+          correo,
+          telefono,
+          cargo,
+          titulo_academico,
+          rol,
+          password: cleanPassword || undefined,
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "No se pudo guardar el perfil del docente.");
+      }
+
+      showToast(
+        editingTeacher
+          ? "Docente y credenciales de acceso actualizados exitosamente"
+          : `Credenciales y perfil creados para ${nombres_completos}`,
+        "success"
+      );
 
       setShowTeacherModal(false);
       setEditingTeacher(null);
+      setTeacherPassword("");
+      setShowTeacherPassword(false);
       await fetchData();
     } catch (err: any) {
       console.error("Error al guardar docente:", err);
-      showToast("Error: " + err.message, "error");
+      showToast("Error: " + (err?.message || "No se pudo actualizar"), "error");
+    } finally {
+      setSavingTeacher(false);
     }
   };
 
@@ -1286,6 +1317,8 @@ export default function AdminSettingsPage() {
             <button
               onClick={() => {
                 setEditingTeacher(null);
+                setTeacherPassword("");
+                setShowTeacherPassword(false);
                 setShowTeacherModal(true);
               }}
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm transition-colors"
@@ -1321,6 +1354,8 @@ export default function AdminSettingsPage() {
                         <button
                           onClick={() => {
                             setEditingTeacher(doc);
+                            setTeacherPassword(doc.password_visible || "");
+                            setShowTeacherPassword(false);
                             setShowTeacherModal(true);
                           }}
                           className="p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-50"
@@ -2849,6 +2884,49 @@ export default function AdminSettingsPage() {
                   </div>
                 </div>
 
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Contraseña de Acceso: {editingTeacher ? "" : "*"}
+                  </label>
+                  <div className="relative">
+                    <input
+                      name="password"
+                      type={showTeacherPassword ? "text" : "password"}
+                      value={teacherPassword}
+                      onChange={(e) => setTeacherPassword(e.target.value)}
+                      required={!editingTeacher}
+                      minLength={6}
+                      placeholder={
+                        editingTeacher
+                          ? "Escribir nueva contraseña (mín. 6 caracteres)"
+                          : "Mínimo 6 caracteres"
+                      }
+                      className="w-full pl-3 pr-10 py-2 text-xs font-mono font-semibold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowTeacherPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                      title={showTeacherPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                    >
+                      {showTeacherPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {editingTeacher && !editingTeacher.password_visible ? (
+                    <p className="text-[10px] text-amber-700 font-medium mt-1">
+                      No registrada aún — escribe una nueva para asignarla y visualizarla.
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Se sincroniza directamente con la cuenta de inicio de sesión (Supabase Auth).
+                    </p>
+                  )}
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Cargo Institucional:
@@ -2903,9 +2981,14 @@ export default function AdminSettingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm"
+                  disabled={savingTeacher}
+                  className="px-5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-xl shadow-sm disabled:opacity-50"
                 >
-                  {editingTeacher ? "Guardar Cambios" : "Crear Credenciales"}
+                  {savingTeacher
+                    ? "Guardando..."
+                    : editingTeacher
+                    ? "Guardar Cambios"
+                    : "Crear Credenciales"}
                 </button>
               </div>
             </form>
