@@ -289,6 +289,53 @@ export default function DeceFormatosPage() {
         </button>
       </div>
 
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+          Fichas Oficiales DECE Precargadas
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {[
+            {
+              title: "30. FICHA DE NOTIFICACIÓN DE ALERTA.docx",
+              href: "/plantillas/dece/30-FICHA-NOTIFICACION-ALERTA.docx",
+              desc: "Formato oficial Word para notificación de alerta temprana.",
+            },
+            {
+              title: "31. FICHA DE REPORTE HECHO DE VIOLENCIA.docx",
+              href: "/plantillas/dece/31-FICHA-REPORTE-HECHO-VIOLENCIA.docx",
+              desc: "Formato oficial Word para reporte de hechos de violencia.",
+            },
+          ].map((tpl) => (
+            <div
+              key={tpl.href}
+              className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 shrink-0">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {tpl.title}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {tpl.desc}
+                  </p>
+                </div>
+              </div>
+              <a
+                href={tpl.href}
+                download
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-bold shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Descargar</span>
+              </a>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
