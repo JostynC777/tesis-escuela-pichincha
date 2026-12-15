@@ -21,11 +21,10 @@ export default function DashboardLayout({
   const [isDece, setIsDece] = useState(false);
 
   const isAllowedDeceRoute = (path: string) =>
-    path === "/dashboard/dece" ||
-    path.startsWith("/dashboard/dece/") ||
-    path === "/dashboard/analytics" ||
-    path === "/dashboard/admin/students" ||
-    path === "/dashboard/teacher/profile";
+    path === "/dashboard/dece/students" ||
+    path === "/dashboard/dece/files" ||
+    path === "/dashboard/dece/messages" ||
+    path === "/dashboard/dece/profile";
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +45,7 @@ export default function DashboardLayout({
           return;
         }
         if (deceMode && !isAllowedDeceRoute(pathname)) {
-          router.replace("/dashboard/dece");
+          router.replace("/dashboard/dece/students");
           return;
         }
       } catch {

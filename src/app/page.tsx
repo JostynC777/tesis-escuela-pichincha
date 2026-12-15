@@ -257,7 +257,7 @@ export default function LoginPage() {
           if (metaRole === "ADMIN" || metaRole === "RECTORADO" || metaRole === "DIRECTORA") {
             router.push("/dashboard/admin");
           } else if (metaRole === "DECE") {
-            router.push("/dashboard/dece");
+            router.push("/dashboard/dece/students");
           } else if (metaRole === "DOCENTE") {
             router.push("/dashboard/teacher");
           } else {
@@ -296,7 +296,7 @@ export default function LoginPage() {
       if (userRole === "ADMIN" || userRole === "RECTORADO" || userRole === "DIRECTORA") {
         router.push("/dashboard/admin");
       } else if (userRole === "DECE") {
-        router.push("/dashboard/dece");
+        router.push("/dashboard/dece/students");
       } else if (userRole === "DOCENTE") {
         router.push("/dashboard/teacher");
       } else {
@@ -378,7 +378,7 @@ export default function LoginPage() {
       if (userRole === "ADMIN" || userRole === "RECTORADO") {
         router.push("/dashboard/admin");
       } else if (userRole === "DECE") {
-        router.push("/dashboard/dece");
+        router.push("/dashboard/dece/students");
       } else if (userRole === "DOCENTE") {
         router.push("/dashboard/teacher");
       } else {

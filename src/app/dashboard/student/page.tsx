@@ -531,11 +531,18 @@ export default function StudentFamilyDashboardPage() {
 
           {/* Comunicados del DECE y Docentes */}
           <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <ShieldAlert className="w-5 h-5 text-rose-600" />
-              <h3 className="text-lg font-black text-slate-900">
-                Comunicados del DECE y Docentes
-              </h3>
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-5 h-5 text-rose-600" />
+                <h3 className="text-lg font-black text-slate-900">
+                  Comunicados y Mensajes DECE
+                </h3>
+              </div>
+              {deceDirectMessages.filter((dm) => !dm.leido).length > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-black">
+                  {deceDirectMessages.filter((dm) => !dm.leido).length} nuevo(s)
+                </span>
+              )}
             </div>
 
             {deceAlerts.length === 0 && teacherNotices.length === 0 && deceDirectMessages.length === 0 ? (

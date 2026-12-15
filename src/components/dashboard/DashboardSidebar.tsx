@@ -121,32 +121,26 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
 
   const deceNavigation = [
     {
-      name: "Alertas DECE & Riesgo",
-      href: "/dashboard/dece",
-      icon: BarChart3,
-      badge: "DECE",
-    },
-    {
       name: "Nómina de Estudiantes",
-      href: "/dashboard/admin/students",
+      href: "/dashboard/dece/students",
       icon: Users,
       badge: "Todos",
     },
     {
-      name: "Mensajería",
-      href: "/dashboard/dece/mensajes",
-      icon: MessageSquare,
-      badge: "Docentes/Padres",
+      name: "Archivos y Fichas DECE",
+      href: "/dashboard/dece/files",
+      icon: FileText,
+      badge: "Fichas",
     },
     {
-      name: "Formatos y Documentos DECE",
-      href: "/dashboard/dece/formatos",
-      icon: FileText,
-      badge: "Plantillas",
+      name: "Mensajería DECE",
+      href: "/dashboard/dece/messages",
+      icon: MessageSquare,
+      badge: "Mensajes",
     },
     {
       name: "Mi Perfil",
-      href: "/dashboard/teacher/profile",
+      href: "/dashboard/dece/profile",
       icon: UserCheck,
       badge: "DECE",
     },
@@ -272,7 +266,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
         )}
         <div className="flex-1 overflow-y-auto">
           <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
-            <Link href={isDece ? "/dashboard/dece" : "/dashboard"} onClick={onCloseMobile} className="flex items-center gap-3 group">
+            <Link href={isDece ? "/dashboard/dece/students" : "/dashboard"} onClick={onCloseMobile} className="flex items-center gap-3 group">
               <div className="relative shrink-0">
                 <img
                   src="/logos/escudo-pichincha.png"

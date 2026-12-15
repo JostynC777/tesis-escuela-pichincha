@@ -521,9 +521,14 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     isDirective || normalizedRole === "docente" || normalizedRole === "dece";
 
   const getPageTitle = () => {
-    if (pathname.includes("/dece/mensajes")) return "DECE • Mensajería a Docentes y Padres de Familia";
+    if (pathname.includes("/dece/students")) return "DECE • Nómina General de Estudiantes";
+    if (pathname.includes("/dece/files")) return "DECE • Archivos y Fichas Institucionales";
+    if (pathname.includes("/dece/messages") || pathname.includes("/dece/mensajes")) {
+      return "DECE • Mensajería a Docentes y Familias";
+    }
+    if (pathname.includes("/dece/profile")) return "DECE • Mi Perfil";
     if (pathname.includes("/dece/formatos")) return "DECE • Formatos y Documentos Institucionales";
-    if (pathname.includes("/dece")) return "Departamento de Consejería Estudiantil (DECE) • Alertas & Riesgo";
+    if (pathname.includes("/dece")) return "Departamento de Consejería Estudiantil (DECE)";
     if (pathname.includes("/admin/drive")) return "Repositorio Drive Institucional • Carpetas y Formatos";
     if (pathname.includes("/admin/students")) return "Gestión de Estudiantes • Nómina & Carnets QR";
     if (pathname.includes("/admin/settings")) return "Administración Institucional • Nómina, Cronograma & Métricas";
@@ -644,7 +649,23 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
           </div>
         )}
 
-        {/* Notifications Bell (conectada a public.notificaciones) */}
+        {/* Notifications Bell (conectada a public.notificaciones y dece_mensajes) */}
+        {normalizedRole === "docente" &&
+          notifications.filter((n) => !n.leido && (n.source === "dece_mensajes" || n.id.startsWith("dece-"))).length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowNotifications(true);
+                setShowUserMenu(false);
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-100 transition-colors"
+            >
+              <span>Mensajes DECE</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                {notifications.filter((n) => !n.leido && (n.source === "dece_mensajes" || n.id.startsWith("dece-"))).length}
+              </span>
+            </button>
+          )}
         <div className="relative" ref={notifRef}>
           <button
             onClick={() => {
@@ -829,6 +850,18 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                         {notif.mensaje}
                       </p>
 
+                      {notif.formato_url && (
+                        <a
+                          href={notif.formato_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 mt-1.5 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-500/30 text-[10px] font-bold text-blue-700 dark:text-blue-300 hover:underline"
+                        >
+                          <span>Descargar {notif.formato_nombre || "ficha adjunta"}</span>
+                        </a>
+                      )}
+
                       <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-200/60 text-[10px] text-slate-400">
                         <span>
                           {new Date(notif.created_at).toLocaleString("es-EC", {
@@ -912,7 +945,11 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                   type="button"
                   onClick={() => {
                     setShowUserMenu(false);
-                    router.push("/dashboard/teacher/profile");
+                    router.push(
+                      normalizedRole === "dece"
+                        ? "/dashboard/dece/profile"
+                        : "/dashboard/teacher/profile"
+                    );
                   }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition-colors"
                 >
