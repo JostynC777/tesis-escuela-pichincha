@@ -22,6 +22,7 @@ export default function DashboardLayout({
 
   const isAllowedDeceRoute = (path: string) =>
     path === "/dashboard/dece/students" ||
+    path === "/dashboard/dece/vulnerabilidad" ||
     path === "/dashboard/dece/files" ||
     path === "/dashboard/dece/messages" ||
     path === "/dashboard/dece/profile";

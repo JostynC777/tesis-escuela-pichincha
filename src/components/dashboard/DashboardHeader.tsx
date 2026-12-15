@@ -521,6 +521,9 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     isDirective || normalizedRole === "docente" || normalizedRole === "dece";
 
   const getPageTitle = () => {
+    if (pathname.includes("/dece/vulnerabilidad")) {
+      return "DECE • Casos de Vulnerabilidad (Confidencial)";
+    }
     if (pathname.includes("/dece/students")) return "DECE • Nómina General de Estudiantes";
     if (pathname.includes("/dece/files")) return "DECE • Archivos y Fichas Institucionales";
     if (pathname.includes("/dece/messages") || pathname.includes("/dece/mensajes")) {

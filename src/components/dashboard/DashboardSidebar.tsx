@@ -35,6 +35,7 @@ import {
   FolderOpen,
   MessageSquare,
   FileText,
+  ShieldAlert,
   X,
 } from "lucide-react";
 
@@ -127,6 +128,12 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       badge: "Todos",
     },
     {
+      name: "Casos de Vulnerabilidad",
+      href: "/dashboard/dece/vulnerabilidad",
+      icon: ShieldAlert,
+      badge: "Confidencial",
+    },
+    {
       name: "Archivos y Fichas DECE",
       href: "/dashboard/dece/files",
       icon: FileText,
@@ -215,6 +222,13 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       href: "/dashboard/admin/students",
       icon: Users,
       badge: "Nómina & QR",
+    },
+    {
+      name: "Casos de Vulnerabilidad",
+      href: "/dashboard/dece/vulnerabilidad",
+      icon: ShieldAlert,
+      badge: "Confidencial",
+      adminOnly: true,
     },
     {
       name: "Alertas DECE & Riesgo",
