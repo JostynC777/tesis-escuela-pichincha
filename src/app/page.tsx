@@ -265,14 +265,14 @@ export default function LoginPage() {
         }
 
         console.error(
-          "Usuario autenticado en Supabase Auth sin perfil en perfiles_usuarios:",
+          "Error al cargar perfil post-login en perfiles_usuarios:",
           {
             userId: authData?.user?.id,
             email: authData?.user?.email || cleanEmail,
           }
         );
         setErrorMessage(
-          "Credenciales no reconocidas en el sistema de la Escuela Pichincha. Verifique su correo institucional."
+          "Tu cuenta inició sesión correctamente, pero no se pudo cargar tu perfil institucional en la base de datos (verifica las políticas RLS de perfiles_usuarios)."
         );
         return;
       }

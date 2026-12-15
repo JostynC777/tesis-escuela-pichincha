@@ -4,12 +4,27 @@ import { createClient } from "@supabase/supabase-js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function getSupabaseAdmin() {
+const SAFE_PROFILE_COLUMNS =
+  "id, cedula, nombres_completos, correo, rol, telefono, titulo_academico, cargo, carpeta_drive_url, activo";
+
+function getSupabaseServerClient(token: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) return null;
-  return createClient(url, serviceKey, {
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url) return null;
+
+  if (serviceKey) {
+    return createClient(url, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+  }
+
+  if (!anonKey) return null;
+
+  return createClient(url, anonKey, {
     auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
   });
 }
 
@@ -24,16 +39,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No autenticado." }, { status: 401 });
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
-    if (!supabaseAdmin) {
+    const supabaseClient = getSupabaseServerClient(token);
+    if (!supabaseClient) {
       return NextResponse.json(
-        { error: "Falta SUPABASE_SERVICE_ROLE_KEY en el servidor." },
+        { error: "Faltan variables de entorno de Supabase en el servidor." },
         { status: 500 }
       );
     }
 
     const { data: authData, error: authErr } =
-      await supabaseAdmin.auth.getUser(token);
+      await supabaseClient.auth.getUser(token);
 
     if (authErr || !authData?.user) {
       return NextResponse.json(
@@ -44,24 +59,30 @@ export async function POST(req: NextRequest) {
 
     const user = authData.user;
 
-    const { data: byId } = await supabaseAdmin
+    const { data: byId, error: byIdErr } = await supabaseClient
       .from("perfiles_usuarios")
-      .select("*")
+      .select(SAFE_PROFILE_COLUMNS)
       .eq("id", user.id)
       .maybeSingle();
 
+    if (byIdErr) {
+      console.error("Error /api/auth/perfil por id:", byIdErr);
+    }
     if (byId) {
       return NextResponse.json({ ok: true, perfil: byId });
     }
 
     const cleanEmail = (user.email || "").trim();
     if (cleanEmail) {
-      const { data: byMail } = await supabaseAdmin
+      const { data: byMail, error: byMailErr } = await supabaseClient
         .from("perfiles_usuarios")
-        .select("*")
+        .select(SAFE_PROFILE_COLUMNS)
         .ilike("correo", cleanEmail)
         .maybeSingle();
 
+      if (byMailErr) {
+        console.error("Error /api/auth/perfil por correo:", byMailErr);
+      }
       if (byMail) {
         return NextResponse.json({ ok: true, perfil: byMail });
       }
@@ -69,20 +90,26 @@ export async function POST(req: NextRequest) {
       const atIdx = cleanEmail.indexOf("@");
       if (atIdx > 0) {
         const prefix = cleanEmail.slice(0, atIdx);
-        const { data: byPrefix } = await supabaseAdmin
+        const { data: byPrefix, error: byPrefixErr } = await supabaseClient
           .from("perfiles_usuarios")
-          .select("*")
+          .select(SAFE_PROFILE_COLUMNS)
           .ilike("correo", `${prefix}@%`)
           .limit(1)
           .maybeSingle();
 
+        if (byPrefixErr) {
+          console.error("Error /api/auth/perfil por prefijo:", byPrefixErr);
+        }
         if (byPrefix) {
           return NextResponse.json({ ok: true, perfil: byPrefix });
         }
       }
     }
 
-    return NextResponse.json({ ok: false, perfil: null }, { status: 404 });
+    return NextResponse.json(
+      { ok: false, perfil: null, error: "Perfil no encontrado en perfiles_usuarios." },
+      { status: 404 }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message || "Error al consultar perfil." },

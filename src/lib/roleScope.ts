@@ -15,6 +15,9 @@ export interface UserScope {
  * Busca el perfil en `perfiles_usuarios` primero por `id = userId`
  * y, si no existe coincidencia, hace fallback por `correo` case-insensitive (`ilike`).
  */
+const SAFE_PROFILE_COLUMNS =
+  "id, cedula, nombres_completos, correo, rol, telefono, titulo_academico, cargo, carpeta_drive_url, activo";
+
 export async function findPerfilUsuario(
   userId?: string | null,
   email?: string | null
@@ -22,7 +25,7 @@ export async function findPerfilUsuario(
   if (userId) {
     const { data: byId, error: byIdErr } = await supabase
       .from("perfiles_usuarios")
-      .select("*")
+      .select(SAFE_PROFILE_COLUMNS)
       .eq("id", userId)
       .maybeSingle();
     if (byIdErr) {
@@ -35,7 +38,7 @@ export async function findPerfilUsuario(
   if (cleanEmail) {
     const { data: byEmail, error: byEmailErr } = await supabase
       .from("perfiles_usuarios")
-      .select("*")
+      .select(SAFE_PROFILE_COLUMNS)
       .ilike("correo", cleanEmail)
       .maybeSingle();
     if (byEmailErr) {
@@ -48,7 +51,7 @@ export async function findPerfilUsuario(
       const prefix = cleanEmail.slice(0, atIdx);
       const { data: byPrefix, error: byPrefixErr } = await supabase
         .from("perfiles_usuarios")
-        .select("*")
+        .select(SAFE_PROFILE_COLUMNS)
         .ilike("correo", `${prefix}@%`)
         .limit(1)
         .maybeSingle();
