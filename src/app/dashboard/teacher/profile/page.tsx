@@ -69,6 +69,7 @@ export default function TeacherProfilePage() {
   } | null>(null);
   const [sentDeceMessages, setSentDeceMessages] = useState<MensajeDECEItem[]>([]);
   const [isDocenteRole, setIsDocenteRole] = useState(false);
+  const [isDeceRole, setIsDeceRole] = useState(false);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditTableFilter, setAuditTableFilter] = useState("ALL");
@@ -156,17 +157,23 @@ export default function TeacherProfilePage() {
           .trim()
           .toLowerCase();
         const isDocente = normRole === "docente";
+        const isDece = normRole === "dece";
         setIsDocenteRole(isDocente);
+        setIsDeceRole(isDece);
 
         if (profile) {
           setTeacherProfile(profile);
           setAvatarUrl((profile as any).avatar_url || null);
-          const { data: assignData } = await supabase
-            .from("docente_asignatura_curso")
-            .select("*, curso:cursos(nombre), asignatura:asignaturas(nombre)")
-            .eq("docente_id", profile.id);
-          if (assignData) setTeacherAssignments(assignData);
-          await loadSentMessages(profile.id);
+          if (!isDece) {
+            const { data: assignData } = await supabase
+              .from("docente_asignatura_curso")
+              .select("*, curso:cursos(nombre), asignatura:asignaturas(nombre)")
+              .eq("docente_id", profile.id);
+            if (assignData) setTeacherAssignments(assignData);
+            await loadSentMessages(profile.id);
+          } else {
+            setTeacherAssignments([]);
+          }
           if (isDocente) {
             await loadPersonalAuditLogs(
               authUserId,
@@ -551,7 +558,7 @@ export default function TeacherProfilePage() {
               </h1>
 
               <p className="text-xs sm:text-sm text-slate-600 font-medium">
-                {teacherProfile?.cargo || "Docente Titular"}
+                {teacherProfile?.cargo || (isDeceRole ? "Encargada DECE" : "Docente Titular")}
                 {teacherProfile?.cedula ? ` • C.I.: ${teacherProfile.cedula}` : ""}
               </p>
 
@@ -572,16 +579,26 @@ export default function TeacherProfilePage() {
             </div>
           </div>
 
-          <Link
-            href="/dashboard/teacher/planificaciones"
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold shrink-0"
-          >
-            <FolderOpen className="w-4 h-4" />
-            <span>Ir a Planificaciones Curriculares</span>
-          </Link>
+          {isDeceRole ? (
+            <Link
+              href="/dashboard/dece/messages"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30 text-xs font-bold shrink-0"
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span>Ir a Mensajería DECE</span>
+            </Link>
+          ) : (
+            <Link
+              href="/dashboard/teacher/planificaciones"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold shrink-0"
+            >
+              <FolderOpen className="w-4 h-4" />
+              <span>Ir a Planificaciones Curriculares</span>
+            </Link>
+          )}
         </div>
 
-        {teacherAssignments.length > 0 && (
+        {!isDeceRole && teacherAssignments.length > 0 && (
           <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-2">
             {teacherAssignments.map((a) => (
               <span
@@ -595,6 +612,7 @@ export default function TeacherProfilePage() {
         )}
       </div>
 
+      {!isDeceRole && (
       <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
@@ -759,6 +777,7 @@ export default function TeacherProfilePage() {
           )}
         </div>
       </div>
+      )}
 
       <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
