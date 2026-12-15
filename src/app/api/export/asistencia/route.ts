@@ -65,11 +65,35 @@ export async function POST(req: NextRequest) {
     );
     const monthName = MONTH_SHEETS[month] || "DICIEMBRE";
     const sheetName = wb.Sheets[monthName] ? monthName : wb.SheetNames[0];
+    const sheetIndex = Math.max(0, wb.SheetNames.indexOf(sheetName));
+    wb.Workbook = {
+      ...(wb.Workbook || {}),
+      Views: [{ activeTab: sheetIndex } as any],
+    };
+
     const ws = wb.Sheets[sheetName];
 
-    setCellValue(ws, "A9", `DOCENTE: ${docenteNombre}`);
-    setCellValue(ws, "F9", `AÑO DE BÁSICA/BACHILLERATO: ${cursoNombre}`);
-    setCellValue(ws, "P9", `ASIGNATURA: ${asignaturaNombre}`);
+    for (const sName of wb.SheetNames) {
+      const sheetObj = wb.Sheets[sName];
+      if (!sheetObj) continue;
+      for (const addr of Object.keys(sheetObj)) {
+        if (addr.startsWith("!")) continue;
+        const cell = sheetObj[addr];
+        if (cell && cell.t === "s" && typeof cell.v === "string" && cell.v.includes("\r")) {
+          cell.v = cell.v.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+          if (cell.w) {
+            cell.w = cell.w.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+          }
+        }
+      }
+    }
+
+    setCellValue(ws, "A9", "DOCENTE:");
+    setCellValue(ws, "C9", docenteNombre);
+    setCellValue(ws, "F9", "AÑO DE BÁSICA/BACHILLERATO:");
+    setCellValue(ws, "L9", cursoNombre);
+    setCellValue(ws, "P9", "ASIGNATURA:");
+    setCellValue(ws, "S9", asignaturaNombre);
     setCellValue(ws, "C11", `${monthName} ${year}`);
 
     const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -149,7 +173,7 @@ export async function POST(req: NextRequest) {
         setCellValue(ws, `AD${r}`, countFJ);
         setCellValue(ws, `AE${r}`, countFI);
         setCellValue(ws, `AF${r}`, countA);
-        setCellValue(ws, `AG${r}`, countF);
+        setCellValue(ws, `AG${r}`, countFJ + countFI + countF);
         setCellValue(ws, `AH${r}`, countP);
       } else {
         delete ws[`A${r}`];

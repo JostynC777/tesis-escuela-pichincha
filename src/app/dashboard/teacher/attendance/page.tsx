@@ -32,6 +32,7 @@ import {
   Wifi,
   Filter,
   Loader2,
+  Edit3,
 } from "lucide-react";
 
 export type EstadoAsistencia =
@@ -87,6 +88,7 @@ export default function HybridAttendancePage() {
   const [lastRealtimeEvent, setLastRealtimeEvent] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [editMode, setEditMode] = useState<boolean>(false);
   const [exportingMonthly, setExportingMonthly] = useState<boolean>(false);
   const [docenteNombre, setDocenteNombre] = useState<string>("Docente");
   const [reportMonth, setReportMonth] = useState<number>(new Date().getMonth());
@@ -559,8 +561,11 @@ export default function HybridAttendancePage() {
       }));
       const { updatedCount, insertedCount } = await persistAttendanceRecords(records);
       triggerToast(
-        `Asistencia guardada (${selectedDate}): ${insertedCount} nuevo(s), ${updatedCount} actualizado(s)`
+        updatedCount > 0
+          ? `Asistencia actualizada (${updatedCount} actualizado(s), ${insertedCount} nuevo(s))`
+          : `Asistencia guardada (${selectedDate}): ${insertedCount} estudiante(s)`
       );
+      setEditMode(false);
       await fetchAttendanceData(selectedCourseId, selectedDate);
     } catch (err: any) {
       triggerToast(
@@ -918,6 +923,20 @@ export default function HybridAttendancePage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setEditMode((prev) => !prev)}
+              disabled={total === 0}
+              className={`min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold shadow-sm transition-colors disabled:opacity-50 ${
+                editMode
+                  ? "bg-amber-500 hover:bg-amber-600 text-white border-amber-600"
+                  : "bg-white hover:bg-amber-50 text-amber-800 border-amber-300"
+              }`}
+            >
+              <Edit3 className="w-4 h-4" />
+              <span>{editMode ? "Salir de Edición" : "Editar Lista"}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleSaveDailyAttendance}
               disabled={isSaving || total === 0}
               className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-colors"
@@ -950,6 +969,21 @@ export default function HybridAttendancePage() {
           </div>
         ) : (
           <>
+            {editMode && (
+              <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 text-xs font-bold text-amber-900 flex items-center justify-between gap-2">
+                <span>
+                  Modo edición activo: selecciona el nuevo estado del estudiante (P, A, F, FI, FJ) y guarda los cambios.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSaveDailyAttendance}
+                  disabled={isSaving}
+                  className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shrink-0"
+                >
+                  {isSaving ? "Guardando..." : "Guardar Cambios"}
+                </button>
+              </div>
+            )}
             {recordedCount === 0 && (
               <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                 Sin registros de asistencia para esta fecha. Escanea un QR o marca la asistencia manual para comenzar.
@@ -1053,8 +1087,8 @@ export default function HybridAttendancePage() {
                     <td className="py-3 px-4 text-[10px] text-slate-500 font-medium">
                       {st.dispositivo}
                     </td>
-                    <td className="py-3 px-4 text-right">
-                      <div className="flex flex-wrap items-center justify-end gap-1">
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex flex-nowrap items-center justify-end gap-1">
                         {[
                           { code: "PRESENTE" as EstadoAsistencia, short: "P", label: "Asistencia (P)", activeCls: "bg-emerald-700 text-white", hoverCls: "hover:bg-emerald-100 hover:text-emerald-800" },
                           { code: "ATRASO" as EstadoAsistencia, short: "A", label: "Atraso (A)", activeCls: "bg-amber-600 text-white", hoverCls: "hover:bg-amber-100 hover:text-amber-800" },
@@ -1067,7 +1101,7 @@ export default function HybridAttendancePage() {
                             type="button"
                             title={opt.label}
                             onClick={() => handleUpdateStudentStatus(st.id, opt.code)}
-                            className={`min-h-[36px] sm:min-h-0 px-2 py-1 rounded text-[10px] font-bold transition-colors ${
+                            className={`min-h-[34px] min-w-[28px] sm:min-h-0 px-2 py-1 rounded text-[10px] font-bold transition-colors shrink-0 ${
                               st.asistencia_id && st.estado === opt.code
                                 ? opt.activeCls
                                 : `bg-slate-100 text-slate-700 ${opt.hoverCls}`
