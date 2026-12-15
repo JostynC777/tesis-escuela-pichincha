@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const SAFE_PROFILE_COLUMNS =
-  "id, cedula, nombres_completos, correo, rol, telefono, titulo_academico, cargo, carpeta_drive_url, activo";
+  "id, cedula, nombres_completos, correo, rol, telefono, titulo_academico, cargo, carpeta_drive_url, avatar_url, activo";
 
 function getSupabaseServerClient(token: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

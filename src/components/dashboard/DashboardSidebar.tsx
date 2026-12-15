@@ -113,6 +113,8 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
     }
   }, [pathname]);
 
+  const isDocente = activeUser.role.trim().toLowerCase() === "docente";
+
   const navigation = [
     {
       name: "Resumen General",
@@ -158,10 +160,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       badge: "PDF / Excel",
     },
     {
-      name: "Mi Perfil Docente",
+      name: isDocente ? "Mi Perfil Docente" : "Mi Perfil",
       href: "/dashboard/teacher/profile",
       icon: UserCheck,
-      badge: "Docente",
+      badge: isDocente ? "Docente" : "Cuenta",
     },
     {
       name: "Analítica Directiva",
@@ -205,7 +207,6 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
     },
   ];
 
-  const isDocente = activeUser.role.trim().toLowerCase() === "docente";
   const visibleNavigation = navigation.filter(
     (item) =>
       !(isDocente && (item as any).adminOnly) &&
@@ -223,7 +224,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-300 ease-in-out md:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between transition-transform duration-300 ease-in-out md:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -231,7 +232,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
           <div className="h-[3px] w-full crest-accent-bar shrink-0 print:hidden" />
         )}
         <div className="flex-1 overflow-y-auto">
-          <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 bg-slate-50/70">
+          <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
             <Link href="/dashboard" onClick={onCloseMobile} className="flex items-center gap-3 group">
               <div className="relative shrink-0">
                 <img
@@ -242,10 +243,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                 {isChristmas && <SantaHatBadge />}
               </div>
               <div className="flex flex-col">
-                <span className="text-sm font-extrabold text-slate-900 tracking-tight leading-tight">
+                <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 tracking-tight leading-tight">
                   Unidad Educativa &quot;Pichincha&quot;
                 </span>
-                <span className="text-[10px] text-blue-700 font-bold uppercase tracking-wider">
+                <span className="text-[10px] text-blue-700 dark:text-blue-400 font-bold uppercase tracking-wider">
                   Lloa • MINEDEC
                 </span>
               </div>
@@ -278,11 +279,11 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                   className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                     isActive
                       ? "bg-blue-700 text-white shadow-sm"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60"
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-500"}`} />
+                    <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-500 dark:text-slate-400"}`} />
                     <span>{item.name}</span>
                   </div>
 
@@ -290,7 +291,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                       isActive
                         ? "bg-white/20 text-white"
-                        : "bg-slate-100 text-slate-600"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-200"
                     }`}
                   >
                     {item.badge}
@@ -302,29 +303,29 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
         </div>
 
         {/* Bottom Section */}
-        <div className="p-4 border-t border-slate-100 space-y-3 bg-slate-50/50">
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800 space-y-3 bg-slate-50/50 dark:bg-slate-900">
           <Link
             href="/portal"
-            className="flex items-center justify-between px-3 py-2 rounded-xl text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors font-medium"
+            className="flex items-center justify-between px-3 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors font-medium"
           >
             <span className="flex items-center gap-2">
-              <ExternalLink className="w-3.5 h-3.5 text-blue-700" />
+              <ExternalLink className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
               <span>Ver Portal Público</span>
             </span>
             <span className="text-[10px] text-slate-400 font-mono">Web</span>
           </Link>
 
-          <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
+          <div className="p-3 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-between">
             <div className="flex items-center gap-2.5 overflow-visible min-w-0">
               <div className="relative shrink-0">
                 {activeUser.avatarUrl ? (
                   <img
                     src={activeUser.avatarUrl}
                     alt={activeUser.name}
-                    className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                    className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
                   />
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-bold flex items-center justify-center text-xs shrink-0">
                     {getInitials(activeUser.name)}
                   </div>
                 )}
@@ -333,10 +334,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                 )}
               </div>
               <div className="overflow-hidden">
-                <span className="text-xs font-bold text-slate-900 block truncate">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 block truncate">
                   {activeUser.name}
                 </span>
-                <span className="text-[10px] text-slate-500 block truncate">
+                <span className="text-[10px] text-slate-500 dark:text-slate-300 block truncate">
                   {activeUser.cargo || activeUser.email || "Docente Titular"}
                 </span>
               </div>

@@ -52,7 +52,7 @@ export default function DashboardLayout({
 
   return (
     <ToastProvider>
-      <div className="min-h-screen bg-slate-50 text-slate-800 flex">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex">
         {/* Sidebar oculto por completo para estudiantes/familias */}
         {roleChecked && !isStudent && (
           <DashboardSidebar

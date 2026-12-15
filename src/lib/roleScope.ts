@@ -16,7 +16,7 @@ export interface UserScope {
  * y, si no existe coincidencia, hace fallback por `correo` case-insensitive (`ilike`).
  */
 const SAFE_PROFILE_COLUMNS =
-  "id, cedula, nombres_completos, correo, rol, telefono, titulo_academico, cargo, carpeta_drive_url, activo";
+  "id, cedula, nombres_completos, correo, rol, telefono, titulo_academico, cargo, carpeta_drive_url, avatar_url, activo";
 
 export async function findPerfilUsuario(
   userId?: string | null,

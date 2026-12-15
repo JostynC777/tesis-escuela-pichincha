@@ -328,10 +328,13 @@ export default function TeacherProfilePage() {
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !isDocenteRole || !teacherProfile?.id) return;
+    const normRole = String(teacherProfile?.rol || "").trim().toLowerCase();
+    if (!file || !teacherProfile?.id || normRole === "estudiante" || normRole === "familia") {
+      return;
+    }
 
     setAvatarFeedback(null);
-    const fileError = validateUploadFile(file, [".jpg", ".jpeg", ".png", ".webp"], 2);
+    const fileError = validateUploadFile(file, [".jpg", ".jpeg", ".png", ".webp"], 5);
     if (fileError) {
       setAvatarFeedback({
         type: "error",
@@ -392,7 +395,8 @@ export default function TeacherProfilePage() {
   };
 
   const handleRemoveAvatar = async () => {
-    if (!isDocenteRole || !teacherProfile?.id) return;
+    const normRole = String(teacherProfile?.rol || "").trim().toLowerCase();
+    if (!teacherProfile?.id || normRole === "estudiante" || normRole === "familia") return;
     setUploadingAvatar(true);
     setAvatarFeedback(null);
     try {
@@ -470,9 +474,9 @@ export default function TeacherProfilePage() {
                 </div>
               )}
 
-              {isDocenteRole && (
+              {teacherProfile?.id && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-[11px] font-bold transition-colors">
+                  <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-500/15 text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-300 border border-slate-200 dark:border-slate-700 text-[11px] font-bold transition-colors">
                     <Camera className="w-3 h-3" />
                     <span>{uploadingAvatar ? "Subiendo..." : avatarUrl ? "Cambiar foto" : "Subir foto"}</span>
                     <input
@@ -488,7 +492,7 @@ export default function TeacherProfilePage() {
                       type="button"
                       onClick={() => setConfirmRemoveAvatar(true)}
                       disabled={uploadingAvatar}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FEF2F2] hover:bg-rose-100 text-[#B91C1C] border border-[#FECACA] text-[11px] font-bold transition-colors disabled:opacity-50"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FEF2F2] dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-[#B91C1C] dark:text-rose-300 border border-[#FECACA] dark:border-rose-500/30 text-[11px] font-bold transition-colors disabled:opacity-50"
                     >
                       <Trash2 className="w-3 h-3" />
                       <span>Eliminar foto</span>
@@ -509,7 +513,7 @@ export default function TeacherProfilePage() {
                         type="button"
                         onClick={() => setConfirmRemoveAvatar(false)}
                         disabled={uploadingAvatar}
-                        className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors disabled:opacity-50"
+                        className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-colors disabled:opacity-50"
                       >
                         <span>Cancelar</span>
                       </button>
@@ -533,8 +537,12 @@ export default function TeacherProfilePage() {
                   <School className="w-3.5 h-3.5 text-blue-700" />
                   <span>Unidad Educativa &quot;Pichincha&quot;</span>
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-200">
-                  {teacherProfile?.activo !== false ? "Docente Activo" : "Inactivo"}
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold border border-emerald-200 dark:border-emerald-500/30">
+                  {teacherProfile?.activo !== false
+                    ? isDocenteRole
+                      ? "Docente Activo"
+                      : "Cuenta Activa"
+                    : "Inactivo"}
                 </span>
               </div>
 

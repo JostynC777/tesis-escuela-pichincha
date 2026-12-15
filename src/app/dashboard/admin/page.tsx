@@ -512,11 +512,11 @@ export default function AdminExecutiveDashboardPage() {
       <div className="hidden print:block mb-4">
         <EncabezadoOficialPrint />
       </div>
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm relative overflow-hidden print:hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-xs font-black mb-2.5">
-              <School className="w-4 h-4 text-blue-700" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 text-blue-800 dark:text-blue-300 text-xs font-black mb-2.5">
+              <School className="w-4 h-4 text-blue-700 dark:text-blue-400" />
               <span>Zona 9 • Distrito 17D06 • AMIE 17H01836 • Lloa, Quito</span>
             </div>
 
@@ -591,12 +591,12 @@ export default function AdminExecutiveDashboardPage() {
       ===================================================================== */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* KPI 1: Total Estudiantes */}
-        <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex items-start justify-between mb-3">
-            <div className="p-3 rounded-2xl bg-blue-50 text-blue-700">
+            <div className="p-3 rounded-2xl bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300">
               <Users className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-500/15 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
               15 Cursos
             </span>
           </div>
@@ -604,25 +604,25 @@ export default function AdminExecutiveDashboardPage() {
             Estudiantes Matriculados
           </span>
           <div className="flex items-baseline gap-1 mt-1">
-            <h2 className="text-2xl font-black text-slate-900">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100">
               {loading ? "..." : totalMatriculados}
             </h2>
-            <span className="text-[11px] font-semibold text-slate-500">en Nómina</span>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-300">en Nómina</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+          <p className="text-[11px] text-slate-400 dark:text-slate-300 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <span>Inicial a 3.º BT</span>
-            <span className="font-bold text-blue-700">100% Censo</span>
+            <span className="font-bold text-blue-700 dark:text-blue-400">100% Censo</span>
           </p>
         </div>
 
         {/* KPI 2: Asistencia Diaria Global */}
-        <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex items-start justify-between mb-3">
-            <div className="p-3 rounded-2xl bg-emerald-50 text-emerald-700">
+            <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
               <CalendarCheck className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
-              <ArrowUpRight className="w-3 h-3 text-emerald-600" />
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 flex items-center gap-1">
+              <ArrowUpRight className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
               <span>En vivo</span>
             </span>
           </div>
@@ -630,24 +630,24 @@ export default function AdminExecutiveDashboardPage() {
             Asistencia Global
           </span>
           <div className="flex items-baseline gap-1 mt-1">
-            <h2 className="text-2xl font-black text-slate-900">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100">
               {loading ? "..." : `${asistenciaStats.porcentajeGlobal}%`}
             </h2>
-            <span className="text-[11px] font-semibold text-emerald-600">Promedio</span>
+            <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Promedio</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+          <p className="text-[11px] text-slate-400 dark:text-slate-300 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <span>{asistenciaStats.qrPorcentaje}% vía QR Móvil</span>
-            <span className="font-bold text-emerald-700">App Android</span>
+            <span className="font-bold text-emerald-700 dark:text-emerald-400">App Android</span>
           </p>
         </div>
 
         {/* KPI 3: Rendimiento Académico (70/10/20) */}
-        <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex items-start justify-between mb-3">
-            <div className="p-3 rounded-2xl bg-indigo-50 text-indigo-700">
+            <div className="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
               <Award className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
               70/10/20
             </span>
           </div>
@@ -655,26 +655,26 @@ export default function AdminExecutiveDashboardPage() {
             Promedio Institucional
           </span>
           <div className="flex items-baseline gap-1 mt-1">
-            <h2 className="text-2xl font-black text-slate-900">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100">
               {loading ? "..." : rendimientoStats.promedioInstitucional.toFixed(2)}
             </h2>
             <span className="text-[11px] font-semibold text-slate-400">/ 10</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+          <p className="text-[11px] text-slate-400 dark:text-slate-300 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <span>Escala MINEDEC</span>
-            <span className="font-bold text-indigo-700">
+            <span className="font-bold text-indigo-700 dark:text-indigo-300">
               {rendimientoStats.tieneNotas ? "Con registros" : "Sin notas registradas"}
             </span>
           </p>
         </div>
 
         {/* KPI 4: Planificaciones Semanales */}
-        <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex items-start justify-between mb-3">
-            <div className="p-3 rounded-2xl bg-amber-50 text-amber-700">
+            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300">
               <BookOpen className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
               Semanal
             </span>
           </div>
@@ -682,39 +682,39 @@ export default function AdminExecutiveDashboardPage() {
             Planificaciones Curriculares
           </span>
           <div className="flex items-baseline gap-1 mt-1">
-            <h2 className="text-2xl font-black text-slate-900">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100">
               {loading ? "..." : `${planificacionesStats.porcentajeCumplimiento}%`}
             </h2>
-            <span className="text-[11px] font-semibold text-amber-600">Entregadas</span>
+            <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">Entregadas</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+          <p className="text-[11px] text-slate-400 dark:text-slate-300 mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <span>{planificacionesStats.subidas} documentos PDF</span>
-            <span className="font-bold text-amber-700">Storage</span>
+            <span className="font-bold text-amber-700 dark:text-amber-400">Storage</span>
           </p>
         </div>
 
         {/* KPI 5: Alertas DECE */}
-        <div className="bg-rose-50/80 rounded-3xl p-5 border-2 border-rose-200 shadow-sm hover:shadow-md transition-shadow">
+        <div className="bg-rose-50/80 dark:bg-rose-950/40 rounded-3xl p-5 border-2 border-rose-200 dark:border-rose-800/60 dark:text-rose-100 shadow-sm hover:shadow-md transition-shadow">
           <div className="flex items-start justify-between mb-3">
             <div className="p-3 rounded-2xl bg-rose-600 text-white shadow-sm">
               <AlertTriangle className="w-5 h-5" />
             </div>
-            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 border border-rose-300">
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-200 dark:bg-rose-500/15 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-500/30">
               Prioridad
             </span>
           </div>
-          <span className="text-[11px] font-black text-rose-800 uppercase tracking-wider block">
+          <span className="text-[11px] font-black text-rose-800 dark:text-rose-300 uppercase tracking-wider block">
             Alertas de Riesgo DECE
           </span>
           <div className="flex items-baseline gap-1 mt-1">
-            <h2 className="text-2xl font-black text-rose-900">
+            <h2 className="text-2xl font-black text-rose-900 dark:text-rose-100">
               {loading ? "..." : alertasDeceTotal}
             </h2>
-            <span className="text-[11px] font-bold text-rose-700">Casos</span>
+            <span className="text-[11px] font-bold text-rose-700 dark:text-rose-300">Casos</span>
           </div>
-          <p className="text-[11px] text-rose-700 mt-2 pt-2 border-t border-rose-200/80 flex items-center justify-between font-semibold">
+          <p className="text-[11px] text-rose-700 dark:text-rose-300 mt-2 pt-2 border-t border-rose-200/80 dark:border-rose-800/60 flex items-center justify-between font-semibold">
             <span>Monitoreo Lloa</span>
-            <span className="text-rose-900 font-extrabold">Ver Fichas</span>
+            <span className="text-rose-900 dark:text-rose-200 font-extrabold">Ver Fichas</span>
           </p>
         </div>
       </div>
