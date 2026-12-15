@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import Link from "next/link";
 import * as XLSX from "xlsx";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
@@ -33,6 +34,7 @@ import {
   Check,
   X,
   FileDown,
+  MessageSquare,
 } from "lucide-react";
 
 interface ParsedStudentRow {
@@ -943,6 +945,16 @@ export default function StudentManagementPage() {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
+                        {(userRole.trim().toLowerCase() === "dece" || isAdmin) && (
+                          <Link
+                            href={`/dashboard/dece/mensajes?estudianteId=${st.id}&tutorId=${st.tutor_id || st.curso?.tutor_id || ""}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 hover:bg-blue-100 text-[10px] font-bold transition-colors"
+                            title="Enviar mensaje DECE a tutor o representante"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Enviar mensaje</span>
+                          </Link>
+                        )}
                         {isAdmin && (
                           <>
                             <button

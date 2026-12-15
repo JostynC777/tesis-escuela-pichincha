@@ -48,6 +48,9 @@ interface NotificacionItem {
   mensaje: string;
   leido: boolean;
   created_at: string;
+  source?: "notificaciones" | "dece_mensajes";
+  formato_url?: string | null;
+  formato_nombre?: string | null;
 }
 
 interface TeacherOption {
@@ -173,9 +176,41 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
         }
 
         const { data, error } = await query;
-        if (!error && Array.isArray(data)) {
-          setNotifications(data as NotificacionItem[]);
+        const baseNotifs: NotificacionItem[] =
+          !error && Array.isArray(data) ? (data as NotificacionItem[]) : [];
+
+        if (rNorm === "docente") {
+          const { data: deceData, error: deceErr } = await (supabase as any)
+            .from("dece_mensajes")
+            .select("id, remitente_nombre, asunto, mensaje, prioridad, formato_url, formato_nombre, leido, created_at")
+            .eq("tipo_destinatario", "docente")
+            .eq("destinatario_id", userId)
+            .order("created_at", { ascending: false })
+            .limit(20);
+
+          if (!deceErr && Array.isArray(deceData)) {
+            const mappedDece: NotificacionItem[] = deceData.map((m: any) => ({
+              id: `dece-${m.id}`,
+              remitente_nombre: `${m.remitente_nombre || "DECE"} (${m.prioridad || "DECE"})`,
+              destinatario_id: userId,
+              titulo: `[DECE] ${m.asunto}`,
+              mensaje: m.mensaje,
+              leido: Boolean(m.leido),
+              created_at: m.created_at,
+              source: "dece_mensajes",
+              formato_url: m.formato_url || null,
+              formato_nombre: m.formato_nombre || null,
+            }));
+            const merged = [...mappedDece, ...baseNotifs].sort(
+              (a, b) =>
+                new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+            );
+            setNotifications(merged);
+            return;
+          }
         }
+
+        setNotifications(baseNotifs);
       } catch {
         // ignore if table not yet created
       } finally {
@@ -354,10 +389,18 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
       prev.map((n) => (n.id === notif.id ? { ...n, leido: true } : n))
     );
     try {
-      await (supabase as any)
-        .from("notificaciones")
-        .update({ leido: true })
-        .eq("id", notif.id);
+      if (notif.source === "dece_mensajes" || notif.id.startsWith("dece-")) {
+        const realId = notif.id.replace(/^dece-/, "");
+        await (supabase as any)
+          .from("dece_mensajes")
+          .update({ leido: true, estado: "Leído" })
+          .eq("id", realId);
+      } else {
+        await (supabase as any)
+          .from("notificaciones")
+          .update({ leido: true })
+          .eq("id", notif.id);
+      }
     } catch {}
   };
 
@@ -478,6 +521,9 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
     isDirective || normalizedRole === "docente" || normalizedRole === "dece";
 
   const getPageTitle = () => {
+    if (pathname.includes("/dece/mensajes")) return "DECE • Mensajería a Docentes y Padres de Familia";
+    if (pathname.includes("/dece/formatos")) return "DECE • Formatos y Documentos Institucionales";
+    if (pathname.includes("/dece")) return "Departamento de Consejería Estudiantil (DECE) • Alertas & Riesgo";
     if (pathname.includes("/admin/drive")) return "Repositorio Drive Institucional • Carpetas y Formatos";
     if (pathname.includes("/admin/students")) return "Gestión de Estudiantes • Nómina & Carnets QR";
     if (pathname.includes("/admin/settings")) return "Administración Institucional • Nómina, Cronograma & Métricas";

@@ -69,6 +69,7 @@ export default function StudentFamilyDashboardPage() {
   const [attendanceTotal, setAttendanceTotal] = useState<number>(0);
   const [deceAlerts, setDeceAlerts] = useState<FamilyDECEAlert[]>([]);
   const [teacherNotices, setTeacherNotices] = useState<StudentNotification[]>([]);
+  const [deceDirectMessages, setDeceDirectMessages] = useState<any[]>([]);
 
   useEffect(() => {
     async function loadRoleAndStudents() {
@@ -174,7 +175,7 @@ export default function StudentFamilyDashboardPage() {
     }
     setLoadingStudentData(true);
     try {
-      const [calRes, attRes, alertRes, notifRes] = await Promise.all([
+      const [calRes, attRes, alertRes, notifRes, deceMsgRes] = await Promise.all([
         supabase
           .from("calificaciones")
           .select("trimestre, promedio_trimestral, asignatura:asignaturas(nombre)")
@@ -194,6 +195,13 @@ export default function StudentFamilyDashboardPage() {
           .select("id, remitente_nombre, titulo, mensaje, estudiante_id, created_at")
           .eq("audiencia", "estudiantes")
           .or(`estudiante_id.eq.${studentId},estudiante_id.is.null`)
+          .order("created_at", { ascending: false })
+          .limit(25),
+        (supabase as any)
+          .from("dece_mensajes")
+          .select("id, asunto, mensaje, prioridad, formato_nombre, formato_url, estado, leido, remitente_nombre, created_at")
+          .eq("tipo_destinatario", "padre")
+          .eq("estudiante_id", studentId)
           .order("created_at", { ascending: false })
           .limit(25),
       ]);
@@ -244,6 +252,12 @@ export default function StudentFamilyDashboardPage() {
         setTeacherNotices(notifRes.data as StudentNotification[]);
       } else {
         setTeacherNotices([]);
+      }
+
+      if (!deceMsgRes.error && Array.isArray(deceMsgRes.data)) {
+        setDeceDirectMessages(deceMsgRes.data);
+      } else {
+        setDeceDirectMessages([]);
       }
     } catch (err) {
       console.error("Error cargando detalle estudiantil:", err);
@@ -419,7 +433,7 @@ export default function StudentFamilyDashboardPage() {
                     Comunicados
                   </span>
                   <span className="text-2xl font-black font-mono text-rose-700">
-                    {deceAlerts.length + teacherNotices.length}
+                    {deceAlerts.length + teacherNotices.length + deceDirectMessages.length}
                   </span>
                   <span className="text-[10px] text-slate-500 block">DECE y Docentes</span>
                 </div>
@@ -524,7 +538,7 @@ export default function StudentFamilyDashboardPage() {
               </h3>
             </div>
 
-            {deceAlerts.length === 0 && teacherNotices.length === 0 ? (
+            {deceAlerts.length === 0 && teacherNotices.length === 0 && deceDirectMessages.length === 0 ? (
               <div className="p-6 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center gap-3 text-xs text-emerald-900">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>
@@ -533,6 +547,73 @@ export default function StudentFamilyDashboardPage() {
               </div>
             ) : (
               <div className="space-y-3">
+                {deceDirectMessages.map((dm) => (
+                  <div
+                    key={`dece-msg-${dm.id}`}
+                    className="p-4 rounded-2xl border bg-amber-50/70 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                          {dm.asunto}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300">
+                          DECE • {dm.prioridad || "Informativo"}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                        <Calendar className="w-3 h-3" />
+                        {new Date(dm.created_at).toLocaleDateString("es-EC")}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                      {dm.mensaje}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold">
+                      <span className="text-amber-800 dark:text-amber-300">
+                        Remitente: {dm.remitente_nombre || "DECE Institucional"}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {dm.formato_url && (
+                          <a
+                            href={dm.formato_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30 hover:underline"
+                          >
+                            Descargar {dm.formato_nombre || "adjunto"}
+                          </a>
+                        )}
+                        {!dm.leido ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setDeceDirectMessages((prev) =>
+                                prev.map((item) =>
+                                  item.id === dm.id
+                                    ? { ...item, leido: true, estado: "Leído" }
+                                    : item
+                                )
+                              );
+                              await (supabase as any)
+                                .from("dece_mensajes")
+                                .update({ leido: true, estado: "Leído" })
+                                .eq("id", dm.id);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
+                          >
+                            Marcar como leído
+                          </button>
+                        ) : (
+                          <span className="text-emerald-700 dark:text-emerald-300">
+                            Leído
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
                 {deceAlerts.map((al) => (
                   <div
                     key={`dece-${al.id}`}

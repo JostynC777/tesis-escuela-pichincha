@@ -256,6 +256,8 @@ export default function LoginPage() {
           }
           if (metaRole === "ADMIN" || metaRole === "RECTORADO" || metaRole === "DIRECTORA") {
             router.push("/dashboard/admin");
+          } else if (metaRole === "DECE") {
+            router.push("/dashboard/dece");
           } else if (metaRole === "DOCENTE") {
             router.push("/dashboard/teacher");
           } else {
@@ -293,6 +295,8 @@ export default function LoginPage() {
       // 5. Enrutamiento según el rol oficial devuelto por Supabase
       if (userRole === "ADMIN" || userRole === "RECTORADO" || userRole === "DIRECTORA") {
         router.push("/dashboard/admin");
+      } else if (userRole === "DECE") {
+        router.push("/dashboard/dece");
       } else if (userRole === "DOCENTE") {
         router.push("/dashboard/teacher");
       } else {
@@ -373,6 +377,8 @@ export default function LoginPage() {
 
       if (userRole === "ADMIN" || userRole === "RECTORADO") {
         router.push("/dashboard/admin");
+      } else if (userRole === "DECE") {
+        router.push("/dashboard/dece");
       } else if (userRole === "DOCENTE") {
         router.push("/dashboard/teacher");
       } else {

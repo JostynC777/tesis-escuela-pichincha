@@ -18,6 +18,14 @@ export default function DashboardLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [roleChecked, setRoleChecked] = useState(false);
   const [isStudent, setIsStudent] = useState(false);
+  const [isDece, setIsDece] = useState(false);
+
+  const isAllowedDeceRoute = (path: string) =>
+    path === "/dashboard/dece" ||
+    path.startsWith("/dashboard/dece/") ||
+    path === "/dashboard/analytics" ||
+    path === "/dashboard/admin/students" ||
+    path === "/dashboard/teacher/profile";
 
   useEffect(() => {
     let cancelled = false;
@@ -26,12 +34,19 @@ export default function DashboardLayout({
       try {
         const scope = await getUserCourseScope();
         if (cancelled) return;
+        const normRole = scope.rol.trim().toLowerCase();
         const studentMode =
-          scope.rol === "estudiante" || scope.rol === "familia";
+          normRole === "estudiante" || normRole === "familia";
+        const deceMode = normRole === "dece";
         setIsStudent(studentMode);
+        setIsDece(deceMode);
 
         if (studentMode && pathname !== "/dashboard/student") {
           router.replace("/dashboard/student");
+          return;
+        }
+        if (deceMode && !isAllowedDeceRoute(pathname)) {
+          router.replace("/dashboard/dece");
           return;
         }
       } catch {
@@ -49,6 +64,8 @@ export default function DashboardLayout({
 
   const blockedNonStudentRoute =
     roleChecked && isStudent && pathname !== "/dashboard/student";
+  const blockedDeceRoute =
+    roleChecked && isDece && !isAllowedDeceRoute(pathname);
 
   return (
     <ToastProvider>
@@ -71,7 +88,7 @@ export default function DashboardLayout({
             onToggleMobileMenu={() => setMobileMenuOpen(!mobileMenuOpen)}
           />
           <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-            {!roleChecked || blockedNonStudentRoute ? (
+            {!roleChecked || blockedNonStudentRoute || blockedDeceRoute ? (
               <div className="p-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center gap-3 text-xs font-bold text-slate-500">
                 <Loader2 className="w-5 h-5 animate-spin text-blue-700" />
                 <span>Verificando acceso institucional...</span>

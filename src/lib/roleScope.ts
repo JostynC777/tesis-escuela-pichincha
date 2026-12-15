@@ -175,6 +175,18 @@ export async function getUserCourseScope(): Promise<UserScope> {
     };
   }
 
+  if (rol === "dece") {
+    return {
+      profileId,
+      email,
+      nombresCompletos,
+      rol,
+      cedula,
+      isAdmin: false,
+      allowedCourseIds: null,
+    };
+  }
+
   if (rol === "estudiante" || rol === "familia") {
     return {
       profileId,
