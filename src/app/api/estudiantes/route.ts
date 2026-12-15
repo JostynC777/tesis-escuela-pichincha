@@ -81,39 +81,6 @@ async function resolveCallerProfile(
   return null;
 }
 
-async function getTeacherAllowedCourseIds(
-  supabaseClient: ReturnType<typeof getSupabaseServerClient>,
-  profileIds: string[]
-): Promise<string[]> {
-  if (profileIds.length === 0) return [];
-  const courseSet = new Set<string>();
-
-  for (const pid of profileIds) {
-    const [tutorRes, dcRes, dacRes] = await Promise.all([
-      supabaseClient.from("cursos").select("id").eq("tutor_id", pid),
-      (supabaseClient as any)
-        .from("docente_cursos")
-        .select("curso_id")
-        .eq("docente_id", pid),
-      supabaseClient
-        .from("docente_asignatura_curso")
-        .select("curso_id")
-        .eq("docente_id", pid)
-        .eq("activo", true),
-    ]);
-
-    (tutorRes.data || []).forEach((r: any) => r.id && courseSet.add(String(r.id)));
-    if (!dcRes.error && Array.isArray(dcRes.data)) {
-      dcRes.data.forEach((r: any) => r.curso_id && courseSet.add(String(r.curso_id)));
-    }
-    (dacRes.data || []).forEach(
-      (r: any) => r.curso_id && courseSet.add(String(r.curso_id))
-    );
-  }
-
-  return Array.from(courseSet);
-}
-
 async function authenticateAndAuthorize(req: NextRequest) {
   const token = extractAccessToken(req);
   if (!token) {
@@ -150,31 +117,24 @@ async function authenticateAndAuthorize(req: NextRequest) {
 
   const isDirective =
     role === "directora" || role === "admin" || role === "rectorado";
-  const isDocente = role === "docente";
 
-  if (!isDirective && !isDocente) {
+  if (!isDirective) {
     return {
       errorResponse: NextResponse.json(
-        { error: "No tienes permisos para gestionar estudiantes." },
+        {
+          error:
+            "Acceso denegado. Solo Dirección o Administración puede crear, editar o eliminar estudiantes.",
+        },
         { status: 403 }
       ),
     };
   }
-
-  const candidateIds = Array.from(
-    new Set([profile?.id, authUser.id].filter(Boolean))
-  ) as string[];
-  const allowedCourseIds = isDirective
-    ? null
-    : await getTeacherAllowedCourseIds(supabaseClient, candidateIds);
 
   return {
     supabaseClient,
     authUser,
     profile,
     isDirective,
-    isDocente,
-    allowedCourseIds,
     errorResponse: null,
   };
 }
@@ -213,16 +173,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "Cédula válida, nombres, apellidos y curso son obligatorios." },
         { status: 400 }
-      );
-    }
-
-    if (auth.isDocente && !auth.allowedCourseIds?.includes(cursoId)) {
-      return NextResponse.json(
-        {
-          error:
-            "No tienes permiso para matricular estudiantes en un curso que no tienes asignado.",
-        },
-        { status: 403 }
       );
     }
 
@@ -339,20 +289,6 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    if (auth.isDocente) {
-      const currentAllowed = auth.allowedCourseIds?.includes(String(existing.curso_id));
-      const nextAllowed = auth.allowedCourseIds?.includes(cursoId);
-      if (!currentAllowed || !nextAllowed) {
-        return NextResponse.json(
-          {
-            error:
-              "No tienes permiso para editar estudiantes fuera de tus cursos asignados.",
-          },
-          { status: 403 }
-        );
-      }
-    }
-
     const updatePayload = {
       cedula,
       nombres,
@@ -433,19 +369,6 @@ export async function DELETE(req: NextRequest) {
         { error: "No se encontró el estudiante solicitado." },
         { status: 404 }
       );
-    }
-
-    if (auth.isDocente) {
-      const allowed = auth.allowedCourseIds?.includes(String(existing.curso_id));
-      if (!allowed) {
-        return NextResponse.json(
-          {
-            error:
-              "No tienes permiso para eliminar estudiantes de un curso que no te pertenece.",
-          },
-          { status: 403 }
-        );
-      }
     }
 
     const childTables = [

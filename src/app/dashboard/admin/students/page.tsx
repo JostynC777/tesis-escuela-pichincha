@@ -154,8 +154,6 @@ export default function StudentManagementPage() {
   };
 
   const isAdmin = isAdminUser;
-  const canManageStudents =
-    isAdminUser || (userRole.trim().toLowerCase() === "docente" && courses.length > 0);
 
   const getAccessToken = async (): Promise<string> => {
     const { data: sessionData } = await supabase.auth.getSession();
@@ -380,6 +378,7 @@ export default function StudentManagementPage() {
 
   // Ejecucion de Upsert masivo a Supabase
   const executeMassUpsert = async () => {
+    if (!isAdmin) return;
     const selectedRows = excelRows.filter((r) => r.seleccionado && r.valido);
     if (selectedRows.length === 0) {
       showToast("Selecciona al menos un estudiante valido para importar", "error");
@@ -438,7 +437,7 @@ export default function StudentManagementPage() {
 
   const handleSaveStudent = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isSavingStudent) return;
+    if (!isAdmin || isSavingStudent) return;
     const formData = new FormData(e.currentTarget);
     const cedula = sanitizeDigitsOnly(String(formData.get("cedula") || "").trim(), 10);
     const nombres = String(formData.get("nombres") || "").trim();
@@ -525,7 +524,7 @@ export default function StudentManagementPage() {
   };
 
   const handleDeleteStudent = async () => {
-    if (!studentToDelete || isDeletingStudent) return;
+    if (!isAdmin || !studentToDelete || isDeletingStudent) return;
     setIsDeletingStudent(true);
     try {
       const accessToken = await getAccessToken();
@@ -633,7 +632,7 @@ export default function StudentManagementPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {canManageStudents && (
+          {isAdmin && (
             <>
               <button
                 onClick={downloadTemplateExcel}
@@ -825,15 +824,19 @@ export default function StudentManagementPage() {
             <FileSpreadsheet className="w-12 h-12 mx-auto text-slate-300 mb-3" />
             <p className="text-sm font-bold text-slate-700">No se encontraron estudiantes</p>
             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-              Puedes subir un archivo Excel con las listas oficiales de la Escuela Pichincha o matricular estudiantes manualmente.
+              {isAdmin
+                ? "Puedes subir un archivo Excel con las listas oficiales de la Escuela Pichincha o matricular estudiantes manualmente."
+                : "No hay estudiantes registrados en tus cursos asignados."}
             </p>
-            <button
-              onClick={() => setShowImporterModal(true)}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 transition-colors"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Importar Excel Ahora</span>
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => setShowImporterModal(true)}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-700 rounded-xl hover:bg-emerald-800 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Importar Excel Ahora</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -940,7 +943,7 @@ export default function StudentManagementPage() {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-                        {canManageStudents && (
+                        {isAdmin && (
                           <>
                             <button
                               onClick={() => {
@@ -977,7 +980,7 @@ export default function StudentManagementPage() {
       {/* ========================================================================= */}
       {/* MODAL 1: IMPORTADOR EXCEL (SHEETJS) CON PREVISUALIZACION Y MAPEO         */}
       {/* ========================================================================= */}
-      {showImporterModal && (
+      {showImporterModal && isAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
           <div className="w-full max-w-4xl max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
             {/* Cabecera */}
@@ -1202,7 +1205,7 @@ export default function StudentManagementPage() {
       {/* ========================================================================= */}
       {/* MODAL 2: CREAR / EDITAR ESTUDIANTE INDIVIDUAL                             */}
       {/* ========================================================================= */}
-      {showStudentModal && (
+      {showStudentModal && isAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
           <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
@@ -1391,7 +1394,7 @@ export default function StudentManagementPage() {
       {/* ========================================================================= */}
       {/* MODAL 3: CONFIRMACION DE ELIMINACION                                      */}
       {/* ========================================================================= */}
-      {showDeleteModal && studentToDelete && (
+      {showDeleteModal && isAdmin && studentToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 border border-slate-200 text-center">
             <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center mx-auto mb-3">
