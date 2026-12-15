@@ -119,6 +119,59 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
   const normRole = activeUser.role.trim().toLowerCase();
   const isDocente = normRole === "docente";
   const isDece = normRole === "dece";
+  const isDirective =
+    normRole === "directora" || normRole === "admin" || normRole === "rectorado";
+
+  const directiveNavigation = [
+    {
+      name: "Analítica Directiva",
+      href: "/dashboard/admin/analytics",
+      icon: TrendingUp,
+      badge: "Rectorado",
+    },
+    {
+      name: "Repositorio Drive",
+      href: "/dashboard/admin/drive",
+      icon: FolderOpen,
+      badge: "Directora",
+    },
+    {
+      name: "Gestión de Estudiantes",
+      href: "/dashboard/admin/students",
+      icon: Users,
+      badge: "Nómina & QR",
+    },
+    {
+      name: "Casos de Vulnerabilidad",
+      href: "/dashboard/dece/vulnerabilidad",
+      icon: ShieldAlert,
+      badge: "Confidencial",
+    },
+    {
+      name: "Alertas DECE & Riesgo",
+      href: "/dashboard/analytics",
+      icon: BarChart3,
+      badge: "Prevención",
+    },
+    {
+      name: "Portal de Familias",
+      href: "/dashboard/student",
+      icon: GraduationCap,
+      badge: "Estudiante",
+    },
+    {
+      name: "Gestión Institucional",
+      href: "/dashboard/admin/settings",
+      icon: Settings,
+      badge: "Directora",
+    },
+    {
+      name: "Mi Perfil",
+      href: "/dashboard/teacher/profile",
+      icon: UserCheck,
+      badge: "Cuenta",
+    },
+  ];
 
   const deceNavigation = [
     {
@@ -254,6 +307,8 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
 
   const visibleNavigation = isDece
     ? deceNavigation
+    : isDirective
+    ? directiveNavigation
     : navigation.filter(
         (item) =>
           !(isDocente && (item as any).adminOnly) &&
@@ -280,7 +335,17 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
         )}
         <div className="flex-1 overflow-y-auto">
           <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
-            <Link href={isDece ? "/dashboard/dece/students" : "/dashboard"} onClick={onCloseMobile} className="flex items-center gap-3 group">
+            <Link
+              href={
+                isDece
+                  ? "/dashboard/dece/students"
+                  : isDirective
+                  ? "/dashboard/admin/analytics"
+                  : "/dashboard"
+              }
+              onClick={onCloseMobile}
+              className="flex items-center gap-3 group"
+            >
               <div className="relative shrink-0">
                 <img
                   src="/logos/escudo-pichincha.png"
@@ -315,7 +380,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
             </div>
 
             {visibleNavigation.map((item) => {
-              const isActive = pathname === item.href;
+              const isActive =
+                pathname === item.href ||
+                (item.href === "/dashboard/admin/analytics" &&
+                  pathname === "/dashboard/admin");
               const Icon = item.icon;
 
               return (

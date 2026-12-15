@@ -255,7 +255,7 @@ export default function LoginPage() {
             localStorage.setItem("escuela_user_email", cleanEmail);
           }
           if (metaRole === "ADMIN" || metaRole === "RECTORADO" || metaRole === "DIRECTORA") {
-            router.push("/dashboard/admin");
+            router.push("/dashboard/admin/analytics");
           } else if (metaRole === "DECE") {
             router.push("/dashboard/dece/students");
           } else if (metaRole === "DOCENTE") {
@@ -294,7 +294,7 @@ export default function LoginPage() {
 
       // 5. Enrutamiento según el rol oficial devuelto por Supabase
       if (userRole === "ADMIN" || userRole === "RECTORADO" || userRole === "DIRECTORA") {
-        router.push("/dashboard/admin");
+        router.push("/dashboard/admin/analytics");
       } else if (userRole === "DECE") {
         router.push("/dashboard/dece/students");
       } else if (userRole === "DOCENTE") {
@@ -375,8 +375,8 @@ export default function LoginPage() {
 
       const userRole = (authMismatch.rol || "").toUpperCase();
 
-      if (userRole === "ADMIN" || userRole === "RECTORADO") {
-        router.push("/dashboard/admin");
+      if (userRole === "ADMIN" || userRole === "RECTORADO" || userRole === "DIRECTORA") {
+        router.push("/dashboard/admin/analytics");
       } else if (userRole === "DECE") {
         router.push("/dashboard/dece/students");
       } else if (userRole === "DOCENTE") {
