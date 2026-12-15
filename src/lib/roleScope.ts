@@ -20,34 +20,61 @@ export async function findPerfilUsuario(
   email?: string | null
 ): Promise<PerfilUsuario | null> {
   if (userId) {
-    const { data: byId } = await supabase
+    const { data: byId, error: byIdErr } = await supabase
       .from("perfiles_usuarios")
       .select("*")
       .eq("id", userId)
       .maybeSingle();
+    if (byIdErr) {
+      console.error("Error consultando perfiles_usuarios por id:", byIdErr);
+    }
     if (byId) return byId as unknown as PerfilUsuario;
   }
 
   const cleanEmail = (email || "").trim();
   if (cleanEmail) {
-    const { data: byEmail } = await supabase
+    const { data: byEmail, error: byEmailErr } = await supabase
       .from("perfiles_usuarios")
       .select("*")
       .ilike("correo", cleanEmail)
       .maybeSingle();
+    if (byEmailErr) {
+      console.error("Error consultando perfiles_usuarios por correo:", byEmailErr);
+    }
     if (byEmail) return byEmail as unknown as PerfilUsuario;
 
     const atIdx = cleanEmail.indexOf("@");
     if (atIdx > 0) {
       const prefix = cleanEmail.slice(0, atIdx);
-      const { data: byPrefix } = await supabase
+      const { data: byPrefix, error: byPrefixErr } = await supabase
         .from("perfiles_usuarios")
         .select("*")
         .ilike("correo", `${prefix}@%`)
         .limit(1)
         .maybeSingle();
+      if (byPrefixErr) {
+        console.error("Error consultando perfiles_usuarios por prefijo:", byPrefixErr);
+      }
       if (byPrefix) return byPrefix as unknown as PerfilUsuario;
     }
+  }
+
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (token) {
+      const res = await fetch("/api/auth/perfil", {
+        method: "POST",
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => ({}));
+        if (json?.perfil) return json.perfil as PerfilUsuario;
+      }
+    }
+  } catch (err) {
+    console.error("Error en respaldo /api/auth/perfil:", err);
   }
 
   return null;

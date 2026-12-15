@@ -145,6 +145,7 @@ export default function LoginPage() {
 
       // 2. Detectar mismatch: usuario existe en perfiles_usuarios pero NO en Supabase Auth
       if (authError) {
+        console.error("Error en Supabase Auth (signInWithPassword):", authError);
         const isUserNotFound =
           authError.message?.toLowerCase().includes("user not found") ||
           authError.message?.toLowerCase().includes("invalid login credentials") ||
@@ -162,7 +163,10 @@ export default function LoginPage() {
             return;
           }
           setErrorMessage(
-            "Credenciales no reconocidas en el sistema de la Escuela Pichincha. Verifique su correo institucional."
+            translateSupabaseError(
+              authError,
+              "Credenciales no reconocidas en el sistema de la Escuela Pichincha. Verifique su correo institucional y contraseña."
+            )
           );
           return;
         }
@@ -205,13 +209,68 @@ export default function LoginPage() {
         return;
       }
 
-      // 3. Buscar perfil en perfiles_usuarios: primero por id = user.id, fallback por correo (ilike)
-      const profile = await findPerfilUsuario(
+      // 3. Buscar perfil en perfiles_usuarios: primero por id = user.id, fallback por correo y /api/auth/perfil
+      let profile = await findPerfilUsuario(
         authData?.user?.id,
         authData?.user?.email || cleanEmail
       );
 
+      if (!profile && authData?.session?.access_token) {
+        try {
+          const res = await fetch("/api/auth/perfil", {
+            method: "POST",
+            cache: "no-store",
+            headers: {
+              Authorization: `Bearer ${authData.session.access_token}`,
+            },
+          });
+          if (res.ok) {
+            const json = await res.json().catch(() => ({}));
+            if (json?.perfil) profile = json.perfil;
+          } else {
+            const errJson = await res.json().catch(() => ({}));
+            console.error("Error en respaldo /api/auth/perfil:", errJson);
+          }
+        } catch (perfilErr) {
+          console.error("Error de red en /api/auth/perfil:", perfilErr);
+        }
+      }
+
       if (!profile) {
+        const metaRole = String(authData?.user?.user_metadata?.rol || "")
+          .trim()
+          .toUpperCase();
+        if (metaRole) {
+          const metaName = String(
+            authData?.user?.user_metadata?.nombres_completos ||
+              authData?.user?.email ||
+              cleanEmail
+          ).trim();
+          if (typeof window !== "undefined") {
+            sessionStorage.setItem("escuela_user_role", metaRole.toLowerCase());
+            sessionStorage.setItem("escuela_user_name", metaName);
+            sessionStorage.setItem("escuela_user_email", cleanEmail);
+            localStorage.setItem("escuela_user_role", metaRole.toLowerCase());
+            localStorage.setItem("escuela_user_name", metaName);
+            localStorage.setItem("escuela_user_email", cleanEmail);
+          }
+          if (metaRole === "ADMIN" || metaRole === "RECTORADO" || metaRole === "DIRECTORA") {
+            router.push("/dashboard/admin");
+          } else if (metaRole === "DOCENTE") {
+            router.push("/dashboard/teacher");
+          } else {
+            router.push("/dashboard/student");
+          }
+          return;
+        }
+
+        console.error(
+          "Usuario autenticado en Supabase Auth sin perfil en perfiles_usuarios:",
+          {
+            userId: authData?.user?.id,
+            email: authData?.user?.email || cleanEmail,
+          }
+        );
         setErrorMessage(
           "Credenciales no reconocidas en el sistema de la Escuela Pichincha. Verifique su correo institucional."
         );
