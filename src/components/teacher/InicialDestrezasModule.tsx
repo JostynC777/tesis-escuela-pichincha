@@ -80,6 +80,8 @@ export function InicialDestrezasModule({
 
   const [cotejoMap, setCotejoMap] = useState<Record<string, CotejoValor>>({});
   const [cuadroMap, setCuadroMap] = useState<Record<string, string>>({});
+  const [isEditingCotejo, setIsEditingCotejo] = useState<boolean>(true);
+  const [isEditingCuadro, setIsEditingCuadro] = useState<boolean>(true);
   const [preserveManualOnSync, setPreserveManualOnSync] = useState<boolean>(true);
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -187,6 +189,7 @@ export function InicialDestrezasModule({
         }
       });
       setCotejoMap(nextCotejo);
+      setIsEditingCotejo(Object.keys(nextCotejo).length === 0);
 
       const nextCuadro: Record<string, string> = {};
       (platData || []).forEach((row: any) => {
@@ -197,6 +200,7 @@ export function InicialDestrezasModule({
         }
       });
       setCuadroMap(nextCuadro);
+      setIsEditingCuadro(Object.keys(nextCuadro).length === 0);
     } catch {}
   }, [courseId, trimestre, semana, experiencia, selectedAmbito]);
 
@@ -218,6 +222,7 @@ export function InicialDestrezasModule({
     destrezaId: string,
     val: CotejoValor
   ) => {
+    if (!isEditingCotejo) return;
     const key = `${studentId}__${destrezaId}`;
     setCotejoMap((prev) => {
       const copy = { ...prev };
@@ -257,20 +262,23 @@ export function InicialDestrezasModule({
         }
       }
 
-      if (rowsToUpsert.length === 0) {
-        showToast("Marca al menos una evaluación (A, EP o I) para guardar.", "error");
-        setSaving(false);
-        return;
+      await (supabase as any)
+        .from("inicial_lista_cotejo")
+        .delete()
+        .eq("curso_id", courseId)
+        .eq("trimestre", trimestre)
+        .eq("semana", semana)
+        .eq("experiencia_aprendizaje", expClean)
+        .eq("ambito", selectedAmbito);
+
+      if (rowsToUpsert.length > 0) {
+        const { error } = await (supabase as any)
+          .from("inicial_lista_cotejo")
+          .insert(rowsToUpsert);
+        if (error) throw error;
       }
 
-      const { error } = await (supabase as any)
-        .from("inicial_lista_cotejo")
-        .upsert(rowsToUpsert, {
-          onConflict:
-            "curso_id,estudiante_id,destreza_id,trimestre,semana,experiencia_aprendizaje",
-        });
-
-      if (error) throw error;
+      setIsEditingCotejo(false);
       showToast(
         `Lista de cotejo guardada (${rowsToUpsert.length} registros).`,
         "success"
@@ -341,6 +349,7 @@ export function InicialDestrezasModule({
 
       if (error) throw error;
       setCuadroMap(updatedLocalCuadro);
+      setIsEditingCuadro(false);
       showToast(
         `Sincronizadas ${rowsToSync.length} calificaciones al Cuadro General.${
           skippedManual > 0 ? ` (${skippedManual} manuales conservadas)` : ""
@@ -381,19 +390,21 @@ export function InicialDestrezasModule({
         }
       }
 
-      if (rowsToUpsert.length === 0) {
-        showToast("Selecciona al menos una calificación para guardar.", "error");
-        setSaving(false);
-        return;
+      await (supabase as any)
+        .from("inicial_notas_plataforma")
+        .delete()
+        .eq("curso_id", courseId)
+        .eq("trimestre", trimestre)
+        .eq("ambito", selectedAmbito);
+
+      if (rowsToUpsert.length > 0) {
+        const { error } = await (supabase as any)
+          .from("inicial_notas_plataforma")
+          .insert(rowsToUpsert);
+        if (error) throw error;
       }
 
-      const { error } = await (supabase as any)
-        .from("inicial_notas_plataforma")
-        .upsert(rowsToUpsert, {
-          onConflict: "curso_id,estudiante_id,destreza_id,trimestre",
-        });
-
-      if (error) throw error;
+      setIsEditingCuadro(false);
       showToast(
         `Cuadro General guardado (${rowsToUpsert.length} calificaciones).`,
         "success"
@@ -776,9 +787,29 @@ export function InicialDestrezasModule({
                 <span>Agregar Destreza</span>
               </button>
 
+              {!isEditingCotejo ? (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCotejo(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  <span>Editar Notas</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => loadEvaluations()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold border border-slate-300"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancelar Edición</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !isEditingCotejo}
                 onClick={handleSaveCotejo}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold shadow-xs disabled:opacity-50"
               >
@@ -787,7 +818,9 @@ export function InicialDestrezasModule({
                 ) : (
                   <Save className="w-3.5 h-3.5" />
                 )}
-                <span>Guardar Lista de Cotejo</span>
+                <span>
+                  {isEditingCotejo ? "Guardar Lista de Cotejo" : "Modo Lectura"}
+                </span>
               </button>
 
               <button
@@ -902,10 +935,11 @@ export function InicialDestrezasModule({
                                     <button
                                       key={chip}
                                       type="button"
+                                      disabled={!isEditingCotejo}
                                       onClick={() =>
                                         handleToggleCotejo(st.id, des.id, chip)
                                       }
-                                      className={`px-2 py-1 rounded-lg border text-[11px] font-black transition-colors ${cls}`}
+                                      className={`px-2 py-1 rounded-lg border text-[11px] font-black transition-colors disabled:opacity-65 disabled:cursor-not-allowed ${cls}`}
                                     >
                                       {chip}
                                     </button>
@@ -930,7 +964,7 @@ export function InicialDestrezasModule({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div className="relative z-20 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-black uppercase text-slate-500 tracking-wider">
                 Ámbitos de Desarrollo y Aprendizaje ({allAmbitos.length})
@@ -998,9 +1032,29 @@ export function InicialDestrezasModule({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {!isEditingCuadro ? (
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCuadro(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  <span>Editar Notas</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => loadEvaluations()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold border border-slate-300"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Cancelar Edición</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !isEditingCuadro}
                 onClick={handleSaveCuadro}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold shadow-xs disabled:opacity-50"
               >
@@ -1009,7 +1063,9 @@ export function InicialDestrezasModule({
                 ) : (
                   <Save className="w-3.5 h-3.5" />
                 )}
-                <span>Guardar Cuadro General</span>
+                <span>
+                  {isEditingCuadro ? "Guardar Cuadro General" : "Modo Lectura"}
+                </span>
               </button>
               <button
                 type="button"
@@ -1105,13 +1161,14 @@ export function InicialDestrezasModule({
                             <td key={des.id} className="py-2 px-2 text-center">
                               <select
                                 value={val}
+                                disabled={!isEditingCuadro}
                                 onChange={(e) =>
                                   setCuadroMap((prev) => ({
                                     ...prev,
                                     [key]: e.target.value,
                                   }))
                                 }
-                                className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                               >
                                 <option value="">—</option>
                                 {MINEDUC_CUALITATIVA_SCALE.map((sc) => (
