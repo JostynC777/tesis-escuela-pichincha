@@ -3,12 +3,37 @@ import { PerfilUsuario } from "@/types/database.types";
 
 export interface UserScope {
   profileId: string;
+  authUserId: string;
   email: string;
   nombresCompletos: string;
   rol: string;
   cedula: string;
   isAdmin: boolean;
   allowedCourseIds: string[] | null;
+}
+
+export function normalizeCursoKey(nombre: string | null | undefined): string {
+  const norm = String(nombre || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[°º.]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!norm) return "";
+
+  const isBach =
+    norm.includes("bachillerato") ||
+    norm.includes("bgu") ||
+    norm.includes("bt");
+  if (isBach) {
+    if (/^(1|1ro|1ero|primer|primero)\b/.test(norm)) return "1_bachillerato";
+    if (/^(2|2do|segundo)\b/.test(norm)) return "2_bachillerato";
+    if (/^(3|3ro|3ero|tercer|tercero)\b/.test(norm)) return "3_bachillerato";
+  }
+
+  return norm;
 }
 
 /**
@@ -103,6 +128,7 @@ export async function getUserCourseScope(): Promise<UserScope> {
   if (authMetaRole === "estudiante" || authMetaRole === "familia") {
     return {
       profileId: authUserId,
+      authUserId,
       email,
       nombresCompletos: authMetaName,
       rol: "estudiante",
@@ -123,6 +149,7 @@ export async function getUserCourseScope(): Promise<UserScope> {
       const st: any = stByAuth;
       return {
         profileId: authUserId,
+        authUserId,
         email,
         nombresCompletos:
           st.nombres_completos || `${st.apellidos || ""} ${st.nombres || ""}`.trim(),
@@ -166,6 +193,7 @@ export async function getUserCourseScope(): Promise<UserScope> {
   if (isAdmin) {
     return {
       profileId,
+      authUserId,
       email,
       nombresCompletos,
       rol,
@@ -178,6 +206,7 @@ export async function getUserCourseScope(): Promise<UserScope> {
   if (rol === "dece") {
     return {
       profileId,
+      authUserId,
       email,
       nombresCompletos,
       rol,
@@ -190,6 +219,7 @@ export async function getUserCourseScope(): Promise<UserScope> {
   if (rol === "estudiante" || rol === "familia") {
     return {
       profileId,
+      authUserId,
       email,
       nombresCompletos,
       rol,
@@ -200,9 +230,10 @@ export async function getUserCourseScope(): Promise<UserScope> {
   }
 
   // Rol docente: fail-closed -> solo cursos asignados en docente_cursos, tutor_id o docente_asignatura_curso
-  if (!profileId) {
+  if (!profileId && !authUserId) {
     return {
       profileId: "",
+      authUserId: "",
       email,
       nombresCompletos,
       rol: "docente",
@@ -212,29 +243,52 @@ export async function getUserCourseScope(): Promise<UserScope> {
     };
   }
 
+  const candidateTeacherIds = Array.from(
+    new Set([profileId, authUserId].filter(Boolean))
+  );
   const courseSet = new Set<string>();
 
-  const [tutorRes, dcRes, dacRes] = await Promise.all([
-    supabase.from("cursos").select("id").eq("tutor_id", profileId),
+  const [tutorRes, dcRes, dacRes, allCoursesRes] = await Promise.all([
+    supabase.from("cursos").select("id").in("tutor_id", candidateTeacherIds),
     (supabase as any)
       .from("docente_cursos")
       .select("curso_id")
-      .eq("docente_id", profileId),
+      .in("docente_id", candidateTeacherIds),
     supabase
       .from("docente_asignatura_curso")
-      .select("curso_id")
-      .eq("docente_id", profileId)
-      .eq("activo", true),
+      .select("curso_id, activo")
+      .in("docente_id", candidateTeacherIds),
+    supabase.from("cursos").select("id, nombre"),
   ]);
 
   (tutorRes.data || []).forEach((r: any) => r.id && courseSet.add(r.id));
   if (!dcRes.error && dcRes.data) {
     dcRes.data.forEach((r: any) => r.curso_id && courseSet.add(r.curso_id));
   }
-  (dacRes.data || []).forEach((r: any) => r.curso_id && courseSet.add(r.curso_id));
+  (dacRes.data || [])
+    .filter((r: any) => r.activo !== false)
+    .forEach((r: any) => r.curso_id && courseSet.add(r.curso_id));
+
+  const allCourses = (allCoursesRes.data || []) as Array<{ id: string; nombre: string }>;
+  const matchedKeys = new Set<string>();
+  allCourses.forEach((c) => {
+    if (courseSet.has(c.id)) {
+      const k = normalizeCursoKey(c.nombre);
+      if (k) matchedKeys.add(k);
+    }
+  });
+  if (matchedKeys.size > 0) {
+    allCourses.forEach((c) => {
+      const k = normalizeCursoKey(c.nombre);
+      if (k && matchedKeys.has(k)) {
+        courseSet.add(c.id);
+      }
+    });
+  }
 
   return {
     profileId,
+    authUserId,
     email,
     nombresCompletos,
     rol,

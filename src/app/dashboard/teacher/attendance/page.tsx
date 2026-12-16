@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
-import { getUserCourseScope } from "@/lib/roleScope";
+import { getUserCourseScope, normalizeCursoKey } from "@/lib/roleScope";
 import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
 import { translateSupabaseError } from "@/lib/errorMessages";
 import { Curso, Estudiante } from "@/types/database.types";
@@ -33,6 +33,7 @@ import {
   Filter,
   Loader2,
   Edit3,
+  BookOpen,
 } from "lucide-react";
 
 export type EstadoAsistencia =
@@ -69,6 +70,7 @@ export interface StudentRowState {
   codigo_qr: string;
   curso_id: string;
   curso_nombre?: string;
+  asignatura?: string;
   asistencia_id?: string;
   estado: EstadoAsistencia;
   metodo: MetodoAsistencia;
@@ -80,6 +82,8 @@ export interface StudentRowState {
 export default function HybridAttendancePage() {
   const [courses, setCourses] = useState<Curso[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
+  const [courseSubjectsMap, setCourseSubjectsMap] = useState<Record<string, string[]>>({});
+  const [selectedSubject, setSelectedSubject] = useState<string>("GENERAL");
   const [studentsState, setStudentsState] = useState<StudentRowState[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -151,9 +155,54 @@ export default function HybridAttendancePage() {
             ? allCourses.filter((c) => scope.allowedCourseIds!.includes(c.id))
             : allCourses;
 
+        const candidateIds = Array.from(
+          new Set([scope.profileId, scope.authUserId].filter(Boolean))
+        );
+
+        let dacQuery = supabase
+          .from("docente_asignatura_curso")
+          .select("curso_id, activo, asignatura:asignaturas(id, nombre), curso:cursos(id, nombre)");
+
+        if (!scope.isAdmin && candidateIds.length > 0) {
+          dacQuery = dacQuery.in("docente_id", candidateIds);
+        }
+
+        const { data: dacRows } = await dacQuery;
+        const subjectsByCourse: Record<string, string[]> = {};
+        const courseKeyToIds = new Map<string, string[]>();
+        visibleCourses.forEach((c) => {
+          const k = normalizeCursoKey(c.nombre);
+          if (k) {
+            const arr = courseKeyToIds.get(k) || [];
+            arr.push(c.id);
+            courseKeyToIds.set(k, arr);
+          }
+        });
+
+        (dacRows || [])
+          .filter((r: any) => r.activo !== false && r.asignatura?.nombre)
+          .forEach((r: any) => {
+            const subjName = String(r.asignatura.nombre).trim();
+            const targetIds = new Set<string>();
+            if (r.curso_id) targetIds.add(String(r.curso_id));
+            const k = normalizeCursoKey(r.curso?.nombre);
+            if (k && courseKeyToIds.has(k)) {
+              courseKeyToIds.get(k)!.forEach((cid) => targetIds.add(cid));
+            }
+            targetIds.forEach((cid) => {
+              const cur = subjectsByCourse[cid] || [];
+              if (!cur.includes(subjName)) cur.push(subjName);
+              subjectsByCourse[cid] = cur;
+            });
+          });
+
+        setCourseSubjectsMap(subjectsByCourse);
         setCourses(visibleCourses);
         if (visibleCourses.length > 0) {
-          setSelectedCourseId(visibleCourses[0].id);
+          const firstId = visibleCourses[0].id;
+          setSelectedCourseId(firstId);
+          const initialSubjs = subjectsByCourse[firstId] || [];
+          setSelectedSubject(initialSubjs.length > 0 ? initialSubjs[0] : "GENERAL");
         } else {
           setSelectedCourseId("");
           setStudentsState([]);
@@ -167,9 +216,21 @@ export default function HybridAttendancePage() {
     loadCourses();
   }, []);
 
+  const availableSubjects = useMemo(() => {
+    const list = courseSubjectsMap[selectedCourseId] || [];
+    return list.length > 0 ? list : ["GENERAL"];
+  }, [courseSubjectsMap, selectedCourseId]);
+
+  useEffect(() => {
+    if (!availableSubjects.includes(selectedSubject)) {
+      setSelectedSubject(availableSubjects[0] || "GENERAL");
+    }
+  }, [availableSubjects, selectedSubject]);
+
   const fetchAttendanceData = async (
     courseId: string,
-    targetDate: string = selectedDate
+    targetDate: string = selectedDate,
+    targetSubject: string = selectedSubject
   ) => {
     if (!courseId) return;
     setLoading(true);
@@ -183,11 +244,22 @@ export default function HybridAttendancePage() {
 
       if (stErr) throw stErr;
 
-      const { data: attendanceData, error: atErr } = await supabase
-        .from("asistencias")
+      let { data: attendanceData, error: atErr } = await (supabase
+        .from("asistencias") as any)
         .select("*")
         .eq("curso_id", courseId)
-        .eq("fecha", targetDate);
+        .eq("fecha", targetDate)
+        .eq("asignatura", targetSubject || "GENERAL");
+
+      if (atErr && /asignatura/i.test(atErr.message || "")) {
+        const fallback = await supabase
+          .from("asistencias")
+          .select("*")
+          .eq("curso_id", courseId)
+          .eq("fecha", targetDate);
+        attendanceData = fallback.data;
+        atErr = fallback.error;
+      }
 
       if (atErr) throw atErr;
 
@@ -208,6 +280,7 @@ export default function HybridAttendancePage() {
           codigo_qr: st.codigo_qr || `PICH-${st.cedula}`,
           curso_id: st.curso_id,
           curso_nombre: selectedCourse?.nombre || "Curso Asignado",
+          asignatura: existingAtt?.asignatura || targetSubject || "GENERAL",
           asistencia_id: existingAtt ? existingAtt.id : undefined,
           estado: existingAtt
             ? (String(existingAtt.estado || "PRESENTE").trim().toUpperCase() as EstadoAsistencia)
@@ -229,9 +302,9 @@ export default function HybridAttendancePage() {
 
   useEffect(() => {
     if (selectedCourseId) {
-      fetchAttendanceData(selectedCourseId, selectedDate);
+      fetchAttendanceData(selectedCourseId, selectedDate, selectedSubject);
     }
-  }, [selectedCourseId, courses, selectedDate]);
+  }, [selectedCourseId, courses, selectedDate, selectedSubject]);
 
   // 3. Suscripción a Supabase Realtime para la tabla 'asistencias'
   useEffect(() => {
@@ -250,13 +323,15 @@ export default function HybridAttendancePage() {
           const newOrUpdated = payload.new;
           if (!newOrUpdated) return;
 
-          if (newOrUpdated.fecha === selectedDate) {
+          const rowSubject = newOrUpdated.asignatura || "GENERAL";
+          if (newOrUpdated.fecha === selectedDate && rowSubject === selectedSubject) {
             setStudentsState((prev) =>
               prev.map((student) => {
                 if (student.id === newOrUpdated.estudiante_id) {
                   return {
                     ...student,
                     asistencia_id: newOrUpdated.id,
+                    asignatura: rowSubject,
                     estado: String(newOrUpdated.estado || "PRESENTE").trim().toUpperCase() as EstadoAsistencia,
                     metodo: newOrUpdated.metodo as MetodoAsistencia,
                     hora: newOrUpdated.hora ? String(newOrUpdated.hora).slice(0, 8) : null,
@@ -295,7 +370,7 @@ export default function HybridAttendancePage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [selectedCourseId, selectedDate]);
+  }, [selectedCourseId, selectedDate, selectedSubject]);
 
   // Generador QR de sesión para proyectar en aula
   const generateQRCode = async () => {
@@ -312,6 +387,7 @@ export default function HybridAttendancePage() {
       parroquia: "Lloa",
       curso_id: selectedCourseId,
       curso: courseObj?.nombre || "5.º EGB",
+      asignatura: selectedSubject || "GENERAL",
       sesionId: uniqueSessionId,
       fecha: todayIso,
       validoHastaSegundos: 60,
@@ -363,11 +439,23 @@ export default function HybridAttendancePage() {
       dispositivo_origen: string;
     }>
   ): Promise<{ savedRows: any[]; updatedCount: number; insertedCount: number }> => {
-    const { data: existingRows, error: fetchErr } = await supabase
-      .from("asistencias")
+    const activeSubject = selectedSubject || "GENERAL";
+    let { data: existingRows, error: fetchErr } = await (supabase
+      .from("asistencias") as any)
       .select("id, estudiante_id")
       .eq("curso_id", selectedCourseId)
-      .eq("fecha", selectedDate);
+      .eq("fecha", selectedDate)
+      .eq("asignatura", activeSubject);
+
+    if (fetchErr && /asignatura/i.test(fetchErr.message || "")) {
+      const fallback = await supabase
+        .from("asistencias")
+        .select("id, estudiante_id")
+        .eq("curso_id", selectedCourseId)
+        .eq("fecha", selectedDate);
+      existingRows = fallback.data;
+      fetchErr = fallback.error;
+    }
 
     if (fetchErr) throw fetchErr;
 
@@ -389,6 +477,7 @@ export default function HybridAttendancePage() {
       const payload = {
         estudiante_id: item.estudiante_id,
         curso_id: item.curso_id,
+        asignatura: activeSubject,
         fecha: item.fecha,
         hora: item.hora,
         estado: normalizedEstado,
@@ -406,19 +495,37 @@ export default function HybridAttendancePage() {
     const savedRows: any[] = [];
 
     for (const upd of toUpdate) {
-      const { data: updatedRow, error: updErr } = await (supabase.from("asistencias") as any)
+      let { data: updatedRow, error: updErr } = await (supabase.from("asistencias") as any)
         .update(upd.payload)
         .eq("id", upd.id)
         .select("*")
         .single();
+      if (updErr && /asignatura/i.test(updErr.message || "")) {
+        const { asignatura: _omit, ...withoutSubj } = upd.payload;
+        const retry = await (supabase.from("asistencias") as any)
+          .update(withoutSubj)
+          .eq("id", upd.id)
+          .select("*")
+          .single();
+        updatedRow = retry.data;
+        updErr = retry.error;
+      }
       if (updErr) throw updErr;
       if (updatedRow) savedRows.push(updatedRow);
     }
 
     if (toInsert.length > 0) {
-      const { data: insertedRows, error: insErr } = await (supabase.from("asistencias") as any)
+      let { data: insertedRows, error: insErr } = await (supabase.from("asistencias") as any)
         .insert(toInsert)
         .select("*");
+      if (insErr && /asignatura/i.test(insErr.message || "")) {
+        const cleanInserts = toInsert.map(({ asignatura: _omit, ...rest }) => rest);
+        const retry = await (supabase.from("asistencias") as any)
+          .insert(cleanInserts)
+          .select("*");
+        insertedRows = retry.data;
+        insErr = retry.error;
+      }
       if (insErr) throw insErr;
       if (Array.isArray(insertedRows)) savedRows.push(...insertedRows);
     }
@@ -585,12 +692,24 @@ export default function HybridAttendancePage() {
       const fromDate = `${reportYear}-${monthStr}-01`;
       const toDate = `${reportYear}-${monthStr}-${String(lastDay).padStart(2, "0")}`;
 
-      const { data: monthRecords, error } = await supabase
-        .from("asistencias")
-        .select("estudiante_id, fecha, estado")
+      let { data: monthRecords, error } = await (supabase
+        .from("asistencias") as any)
+        .select("estudiante_id, fecha, estado, asignatura")
         .eq("curso_id", selectedCourseId)
+        .eq("asignatura", selectedSubject || "GENERAL")
         .gte("fecha", fromDate)
         .lte("fecha", toDate);
+
+      if (error && /asignatura/i.test(error.message || "")) {
+        const fallback = await supabase
+          .from("asistencias")
+          .select("estudiante_id, fecha, estado")
+          .eq("curso_id", selectedCourseId)
+          .gte("fecha", fromDate)
+          .lte("fecha", toDate);
+        monthRecords = fallback.data;
+        error = fallback.error;
+      }
 
       if (error) throw error;
 
@@ -600,7 +719,7 @@ export default function HybridAttendancePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cursoNombre: courseObj?.nombre || "Curso",
-          asignaturaNombre: "Asistencia General",
+          asignaturaNombre: selectedSubject || "GENERAL",
           docenteNombre,
           year: reportYear,
           month: reportMonth,
@@ -765,24 +884,46 @@ export default function HybridAttendancePage() {
       </div>
 
       {/* Selector de Curso y Banner de Sincronizacion Movil */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Filter className="w-4 h-4 text-blue-700 shrink-0" />
-          <div>
-            <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
-              Seleccionar Grado / Curso:
-            </label>
-            <select
-              value={selectedCourseId}
-              onChange={(e) => setSelectedCourseId(e.target.value)}
-              className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-800 min-w-[220px]"
-            >
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre} (Orden {c.orden})
-                </option>
-              ))}
-            </select>
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-3">
+            <Filter className="w-4 h-4 text-blue-700 shrink-0" />
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
+                Seleccionar Grado / Curso:
+              </label>
+              <select
+                value={selectedCourseId}
+                onChange={(e) => setSelectedCourseId(e.target.value)}
+                className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-800 min-w-[200px]"
+              >
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre} (Orden {c.orden})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <BookOpen className="w-4 h-4 text-blue-700 shrink-0" />
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
+                Asignatura / Materia:
+              </label>
+              <select
+                value={selectedSubject}
+                onChange={(e) => setSelectedSubject(e.target.value)}
+                className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-800 min-w-[200px]"
+              >
+                {availableSubjects.map((subj) => (
+                  <option key={subj} value={subj}>
+                    {subj === "GENERAL" ? "GENERAL (Jornada completa)" : subj}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -997,6 +1138,7 @@ export default function HybridAttendancePage() {
                   <th className="py-3 px-4">Estudiante</th>
                   <th className="py-3 px-4">Cédula</th>
                   <th className="py-3 px-4">Código QR (Android)</th>
+                  <th className="py-3 px-4">Asignatura</th>
                   <th className="py-3 px-4">Estado</th>
                   <th className="py-3 px-4">Método</th>
                   <th className="py-3 px-4">Hora</th>
@@ -1021,6 +1163,11 @@ export default function HybridAttendancePage() {
                     <td className="py-3 px-4 font-mono font-semibold text-slate-800">{st.cedula}</td>
                     <td className="py-3 px-4 font-mono text-[10px] text-blue-800 font-bold">
                       {st.codigo_qr}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 text-[10px] font-bold">
+                        {st.asignatura || selectedSubject}
+                      </span>
                     </td>
                     <td className="py-3 px-4">
                       {!st.asistencia_id ? (

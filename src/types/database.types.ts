@@ -142,6 +142,7 @@ export interface Asistencia {
   curso_id: string;
   docente_id?: string | null;
   asignatura_id?: string | null;
+  asignatura?: string | null;
   fecha: string;
   hora: string;
   estado: EstadoAsistencia;
