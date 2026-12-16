@@ -270,6 +270,12 @@ export default function HybridAttendancePage() {
     }
   }, [availableSubjects, selectedSubject]);
 
+  const handleSelectCourse = (courseId: string) => {
+    setSelectedCourseId(courseId);
+    const nextSubjs = courseSubjectsMap[courseId] || [];
+    setSelectedSubject(nextSubjs.length > 0 ? nextSubjs[0] : "GENERAL");
+  };
+
   const fetchAttendanceData = async (
     courseId: string,
     targetDate: string = selectedDate,
@@ -929,36 +935,49 @@ export default function HybridAttendancePage() {
       {/* Selector de Curso y Banner de Sincronizacion Movil */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-3">
-            <Filter className="w-4 h-4 text-blue-700 shrink-0" />
+          <div className="flex items-start gap-3">
+            <Filter className="w-4 h-4 text-blue-700 shrink-0 mt-1" />
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
-                Seleccionar Grado / Curso:
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                Grado / Curso Asignado:
               </label>
-              <select
-                value={selectedCourseId}
-                onChange={(e) => setSelectedCourseId(e.target.value)}
-                className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-800 min-w-[200px]"
-              >
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre} (Orden {c.orden})
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {courses.map((c) => {
+                  const isActive = c.id === selectedCourseId;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => handleSelectCourse(c.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
+                        isActive
+                          ? "bg-[#103B8C] text-white border-[#103B8C] shadow-xs"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {c.nombre}
+                    </button>
+                  );
+                })}
+                {courses.length === 0 && (
+                  <span className="text-xs text-slate-400 font-semibold">
+                    Sin cursos asignados
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <BookOpen className="w-4 h-4 text-blue-700 shrink-0" />
+          <div className="flex items-start gap-3">
+            <BookOpen className="w-4 h-4 text-blue-700 shrink-0 mt-1" />
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
+              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
                 Asignatura / Materia:
               </label>
               <select
                 value={selectedSubject}
                 onChange={(e) => setSelectedSubject(e.target.value)}
-                className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-800 min-w-[200px]"
+                className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-800 min-w-[210px]"
               >
                 {availableSubjects.map((subj) => (
                   <option key={subj} value={subj}>

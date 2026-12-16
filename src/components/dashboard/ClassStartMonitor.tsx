@@ -41,15 +41,22 @@ function getGuayaquilNow(): {
   dayOfWeek: number;
   totalMinutes: number;
   hhmm: string;
+  dateStr: string;
 } {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Guayaquil",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
   }).formatToParts(new Date());
 
+  const yearStr = parts.find((p) => p.type === "year")?.value || "2026";
+  const monthStr = parts.find((p) => p.type === "month")?.value || "01";
+  const dayStr = parts.find((p) => p.type === "day")?.value || "01";
   const wdStr = parts.find((p) => p.type === "weekday")?.value || "";
   const hhStr = parts.find((p) => p.type === "hour")?.value || "00";
   const mmStr = parts.find((p) => p.type === "minute")?.value || "00";
@@ -69,7 +76,36 @@ function getGuayaquilNow(): {
     dayOfWeek: wdMap[wdStr] || 0,
     totalMinutes: hh * 60 + mm,
     hhmm: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+    dateStr: `${yearStr}-${monthStr}-${dayStr}`,
   };
+}
+
+const MAX_EXPIRED_ALARM_MS = 15 * 60 * 1000;
+
+function isSessionExpired(iniciaEn: string): boolean {
+  const targetMs = new Date(iniciaEn).getTime();
+  if (!Number.isFinite(targetMs)) return true;
+  return Date.now() - targetMs > MAX_EXPIRED_ALARM_MS;
+}
+
+function purgeObsoleteLocalAlarms(todayStr: string) {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k) continue;
+      if (k.startsWith("sga_block_alert_") && !k.startsWith(`sga_block_alert_${todayStr}_`)) {
+        keysToRemove.push(k);
+      } else if (
+        (k.startsWith("sga_alarm_") || k.startsWith("class_alarm_") || k.startsWith("alarm_")) &&
+        !k.includes(todayStr)
+      ) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+  } catch {}
 }
 
 function parseTimeToMinutes(hhmm: string): number {
@@ -161,6 +197,9 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
   const [modalNowMs, setModalNowMs] = useState<number>(() => Date.now());
   const [saving, setSaving] = useState<boolean>(false);
   const [showAlarmModal, setShowAlarmModal] = useState<boolean>(false);
+  const [triggeredBlock, setTriggeredBlock] = useState<HorarioClaseRow | null>(
+    null
+  );
 
   const triggeredSessionRef = useRef<string | null>(null);
   const candidateIdsRef = useRef<string[]>([]);
@@ -178,7 +217,17 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
         .maybeSingle();
 
       if (!error && data) {
-        setActiveSession(data as SesionClaseRow);
+        const row = data as SesionClaseRow;
+        if (isSessionExpired(row.inicia_en)) {
+          await (supabase as any)
+            .from("sesiones_clase")
+            .update({ estado: "cancelada" })
+            .eq("id", row.id);
+          setActiveSession(null);
+          setShowAlarmModal(false);
+        } else {
+          setActiveSession(row);
+        }
       } else if (!error) {
         setActiveSession(null);
       }
@@ -192,6 +241,9 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
 
     async function init() {
       try {
+        const nowInfo = getGuayaquilNow();
+        purgeObsoleteLocalAlarms(nowInfo.dateStr);
+
         const [scope, authRes] = await Promise.all([
           getUserCourseScope(),
           supabase.auth.getUser(),
@@ -319,6 +371,17 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
 
     const updateTimer = () => {
       const targetMs = new Date(activeSession.inicia_en).getTime();
+      if (isSessionExpired(activeSession.inicia_en)) {
+        setRemainingSeconds(0);
+        setShowAlarmModal(false);
+        setActiveSession(null);
+        void (supabase as any)
+          .from("sesiones_clase")
+          .update({ estado: "cancelada" })
+          .eq("id", activeSession.id);
+        return;
+      }
+
       const diffSec = Math.max(0, Math.ceil((targetMs - Date.now()) / 1000));
       setRemainingSeconds(diffSec);
 
@@ -327,6 +390,7 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
         triggeredSessionRef.current !== activeSession.id
       ) {
         triggeredSessionRef.current = activeSession.id;
+        setTriggeredBlock(null);
         playGentleChime();
         setShowAlarmModal(true);
 
@@ -488,7 +552,17 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
   };
 
   const handleGoToAttendance = async () => {
-    if (!activeSession || saving) return;
+    if (saving) return;
+    if (triggeredBlock) {
+      const targetUrl = `/dashboard/teacher/attendance?curso=${encodeURIComponent(
+        triggeredBlock.curso_nombre
+      )}&asignatura=${encodeURIComponent(triggeredBlock.asignatura)}`;
+      setShowAlarmModal(false);
+      setTriggeredBlock(null);
+      router.push(targetUrl);
+      return;
+    }
+    if (!activeSession) return;
     setSaving(true);
     try {
       await (supabase as any)
@@ -545,6 +619,43 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
     const t = setInterval(() => setClockTick(Date.now()), 15000);
     return () => clearInterval(t);
   }, [isDocente]);
+
+  useEffect(() => {
+    if (!isDocente || scheduleBlocks.length === 0) return;
+    const now = getGuayaquilNow();
+    purgeObsoleteLocalAlarms(now.dateStr);
+    if (now.dayOfWeek < 1 || now.dayOfWeek > 5) return;
+
+    for (const b of scheduleBlocks) {
+      if (b.dia_semana !== now.dayOfWeek) continue;
+      const startMin = parseTimeToMinutes(b.hora_inicio);
+      if (startMin < 0) continue;
+      if (now.totalMinutes >= startMin - 10 && now.totalMinutes <= startMin + 15) {
+        const key = `sga_block_alert_${now.dateStr}_${b.id}`;
+        try {
+          if (typeof window !== "undefined" && window.localStorage) {
+            if (window.localStorage.getItem(key)) continue;
+            window.localStorage.setItem(key, "1");
+          }
+        } catch {}
+        setTriggeredBlock(b);
+        playGentleChime();
+        setShowAlarmModal(true);
+        if (
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {
+          try {
+            new Notification(`Clase: ${b.curso_nombre} — ${b.asignatura}`, {
+              body: `Horario ${b.hora_inicio} - ${b.hora_fin}. Es momento de tomar asistencia.`,
+            });
+          } catch {}
+        }
+        break;
+      }
+    }
+  }, [isDocente, scheduleBlocks, clockTick]);
 
   const detectedClass = useMemo(() => {
     void clockTick;
@@ -771,7 +882,7 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
         </div>
       )}
 
-      {showAlarmModal && activeSession && (
+      {showAlarmModal && (triggeredBlock || activeSession) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
           <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden p-6 space-y-5 text-center">
             <div className="w-14 h-14 rounded-2xl bg-[#ECFDF5] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center mx-auto">
@@ -780,26 +891,45 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
 
             <div className="space-y-1.5">
               <span className="inline-block px-3 py-0.5 rounded-full bg-blue-50 text-[#103B8C] border border-blue-200 text-[11px] font-black uppercase">
-                {activeSession.curso_nombre || cursoNombre}
+                {triggeredBlock
+                  ? `${triggeredBlock.curso_nombre} • ${triggeredBlock.asignatura}`
+                  : activeSession?.curso_nombre || cursoNombre}
               </span>
               <h3 className="text-lg font-black text-slate-900">
-                La clase ha iniciado — Es momento de tomar lista
+                {triggeredBlock
+                  ? "Clase programada — Es momento de tomar lista"
+                  : "La clase ha iniciado — Es momento de tomar lista"}
               </h3>
               <p className="text-xs text-slate-500">
-                La alarma de las {activeTargetLabel} ha sonado. Puedes pasar directamente al registro de asistencia diaria.
+                {triggeredBlock
+                  ? `Horario de ${triggeredBlock.hora_inicio} a ${triggeredBlock.hora_fin}. Puedes pasar directamente al registro de asistencia.`
+                  : `La alarma de las ${activeTargetLabel} ha sonado. Puedes pasar directamente al registro de asistencia diaria.`}
               </p>
             </div>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handlePostpone5Min}
-                className="min-h-[42px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold transition-colors disabled:opacity-50"
-              >
-                <Clock className="w-4 h-4 text-[#D97706]" />
-                <span>Posponer 5 min</span>
-              </button>
+              {triggeredBlock ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAlarmModal(false);
+                    setTriggeredBlock(null);
+                  }}
+                  className="min-h-[42px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold transition-colors"
+                >
+                  <span>Cerrar</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handlePostpone5Min}
+                  className="min-h-[42px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold transition-colors disabled:opacity-50"
+                >
+                  <Clock className="w-4 h-4 text-[#D97706]" />
+                  <span>Posponer 5 min</span>
+                </button>
+              )}
 
               <button
                 type="button"
