@@ -129,3 +129,58 @@ export function buildMonthGrid(
   }
   return cells;
 }
+
+export function parseEventDescription(rawDesc?: string | null): {
+  text: string;
+  imageUrl: string | null;
+} {
+  const raw = String(rawDesc || "");
+  const match = raw.match(/\[IMG:(https?:\/\/[^\]\s]+)\]/i);
+  const imageUrl = match ? match[1].trim() : null;
+  const text = raw.replace(/\n?\[IMG:https?:\/\/[^\]\s]+\]/gi, "").trim();
+  return { text, imageUrl };
+}
+
+export function buildEventDescriptionWithImage(
+  text: string,
+  imageUrl?: string | null
+): string | null {
+  const cleanText = text.trim();
+  const cleanImg = (imageUrl || "").trim();
+  if (!cleanText && !cleanImg) return null;
+  if (!cleanImg) return cleanText;
+  if (!cleanText) return `[IMG:${cleanImg}]`;
+  return `${cleanText}\n[IMG:${cleanImg}]`;
+}
+
+export function to24HourTime(
+  hour12: string,
+  minute: string,
+  period: "AM" | "PM"
+): string {
+  const h = Number(hour12);
+  if (!hour12 || !Number.isFinite(h) || h < 1 || h > 12) return "";
+  const m = Number(minute);
+  const safeMin = Number.isFinite(m) && m >= 0 && m <= 59 ? m : 0;
+  let h24 = h % 12;
+  if (period === "PM") h24 += 12;
+  return `${String(h24).padStart(2, "0")}:${String(safeMin).padStart(2, "0")}`;
+}
+
+export function from24HourTime(hhmm?: string | null): {
+  hour12: string;
+  minute: string;
+  period: "AM" | "PM";
+} {
+  const match = String(hhmm || "").trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return { hour12: "", minute: "00", period: "AM" };
+  const h24 = Number(match[1]);
+  const m = Number(match[2]);
+  const period: "AM" | "PM" = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return {
+    hour12: String(h12).padStart(2, "0"),
+    minute: String(m).padStart(2, "0"),
+    period,
+  };
+}

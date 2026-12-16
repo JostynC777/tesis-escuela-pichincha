@@ -16,12 +16,16 @@ import {
 import {
   CALENDAR_MONTHS,
   CALENDAR_WEEKDAYS,
+  buildEventDescriptionWithImage,
   buildMonthGrid,
   formatEventDateLabel,
   formatEventTimeLabel,
+  from24HourTime,
   getTodayLocalIso,
   isCalendarManagerRole,
+  parseEventDescription,
   sortCalendarEvents,
+  to24HourTime,
 } from "@/lib/calendarUtils";
 import { StudentIdCardModal } from "@/components/dashboard/StudentIdCard";
 import {
@@ -72,6 +76,8 @@ import {
   History,
   Eye,
   EyeOff,
+  Image as ImageIcon,
+  Upload,
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
@@ -112,10 +118,16 @@ export default function AdminSettingsPage() {
   const [calendarMonth, setCalendarMonth] = useState<number>(initialNow.getMonth());
   const [selectedCalendarDay, setSelectedCalendarDay] = useState<string | null>(null);
   const [showEventModal, setShowEventModal] = useState<boolean>(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [eventTitle, setEventTitle] = useState<string>("");
   const [eventDate, setEventDate] = useState<string>(getTodayLocalIso());
-  const [eventTime, setEventTime] = useState<string>("");
+  const [eventHour12, setEventHour12] = useState<string>("");
+  const [eventMinute, setEventMinute] = useState<string>("00");
+  const [eventPeriod, setEventPeriod] = useState<"AM" | "PM">("AM");
   const [eventDescription, setEventDescription] = useState<string>("");
+  const [eventImageFile, setEventImageFile] = useState<File | null>(null);
+  const [eventImagePreview, setEventImagePreview] = useState<string | null>(null);
+  const [eventExistingImageUrl, setEventExistingImageUrl] = useState<string | null>(null);
   const [eventAudience, setEventAudience] = useState<TipoAudienciaEvento>("todos");
   const [eventRecipientIds, setEventRecipientIds] = useState<string[]>([]);
   const [eventTeacherSearch, setEventTeacherSearch] = useState<string>("");
@@ -775,15 +787,71 @@ export default function AdminSettingsPage() {
         ? todayIso
         : `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-01`);
 
+    setEditingEventId(null);
     setEventTitle("");
     setEventDate(defaultDate);
-    setEventTime("");
+    setEventHour12("");
+    setEventMinute("00");
+    setEventPeriod("AM");
     setEventDescription("");
+    setEventImageFile(null);
+    setEventImagePreview(null);
+    setEventExistingImageUrl(null);
     setEventAudience("todos");
     setEventRecipientIds([]);
     setEventTeacherSearch("");
     setEventFormError(null);
     setShowEventModal(true);
+  };
+
+  const openEditEventModal = (ev: CalendarioEvento) => {
+    if (!canManageCalendar) return;
+    const parsedTime = from24HourTime(ev.hora_inicio);
+    const parsedDesc = parseEventDescription(ev.descripcion);
+    setEditingEventId(ev.id);
+    setEventTitle(ev.titulo || "");
+    setEventDate(ev.fecha || getTodayLocalIso());
+    setEventHour12(parsedTime.hour12);
+    setEventMinute(parsedTime.minute);
+    setEventPeriod(parsedTime.period);
+    setEventDescription(parsedDesc.text);
+    setEventImageFile(null);
+    setEventImagePreview(parsedDesc.imageUrl);
+    setEventExistingImageUrl(parsedDesc.imageUrl);
+    setEventAudience(ev.tipo_audiencia === "grupo" ? "grupo" : "todos");
+    setEventRecipientIds(Array.isArray(ev.destinatarios_ids) ? ev.destinatarios_ids : []);
+    setEventTeacherSearch("");
+    setEventFormError(null);
+    setShowEventModal(true);
+  };
+
+  const uploadEventImageWithFallback = async (file: File): Promise<string> => {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const objectPath = `eventos/${Date.now()}_${safeName}`;
+    const candidateBuckets = ["eventos", "avatars", "horarios"];
+    let lastError: any = null;
+
+    for (const bucket of candidateBuckets) {
+      const { error: uploadErr } = await supabase.storage
+        .from(bucket)
+        .upload(objectPath, file, {
+          contentType: file.type || undefined,
+          upsert: true,
+        });
+
+      if (!uploadErr) {
+        const { data: pubData } = supabase.storage
+          .from(bucket)
+          .getPublicUrl(objectPath);
+        if (pubData?.publicUrl) {
+          return pubData.publicUrl;
+        }
+      } else {
+        lastError = uploadErr;
+      }
+    }
+
+    throw lastError || new Error("No se pudo subir la imagen del evento.");
   };
 
   const closeEventModal = () => {
@@ -804,8 +872,7 @@ export default function AdminSettingsPage() {
     e.preventDefault();
     const titulo = eventTitle.trim();
     const fecha = eventDate.trim();
-    const hora_inicio = eventTime.trim() || null;
-    const descripcion = eventDescription.trim() || null;
+    const hora_inicio = to24HourTime(eventHour12, eventMinute, eventPeriod) || null;
 
     if (!titulo) {
       const msg = "El título del evento es obligatorio.";
@@ -832,6 +899,15 @@ export default function AdminSettingsPage() {
     setEventFormError(null);
 
     try {
+      let finalImageUrl = eventExistingImageUrl;
+      if (eventImageFile) {
+        finalImageUrl = await uploadEventImageWithFallback(eventImageFile);
+      }
+      const descripcion = buildEventDescriptionWithImage(
+        eventDescription,
+        finalImageUrl
+      );
+
       const payload = {
         titulo,
         descripcion,
@@ -842,19 +918,39 @@ export default function AdminSettingsPage() {
         creado_por: currentProfileId || null,
       };
 
-      const { data, error } = await (supabase.from("calendario_eventos") as any)
-        .insert([payload])
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      if (data) {
-        setCalendarEvents((prev) =>
-          sortCalendarEvents([...prev, data as CalendarioEvento])
-        );
+      if (editingEventId) {
+        const { data, error } = await (supabase.from("calendario_eventos") as any)
+          .update(payload)
+          .eq("id", editingEventId)
+          .select()
+          .single();
+        if (error) throw error;
+        if (data) {
+          setCalendarEvents((prev) =>
+            sortCalendarEvents(
+              prev.map((item) =>
+                item.id === editingEventId ? (data as CalendarioEvento) : item
+              )
+            )
+          );
+        } else {
+          await fetchData();
+        }
       } else {
-        await fetchData();
+        const { data, error } = await (supabase.from("calendario_eventos") as any)
+          .insert([payload])
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        if (data) {
+          setCalendarEvents((prev) =>
+            sortCalendarEvents([...prev, data as CalendarioEvento])
+          );
+        } else {
+          await fetchData();
+        }
       }
 
       // Sincronizar la vista del mes con la fecha del evento recién creado
@@ -2317,28 +2413,52 @@ export default function AdminSettingsPage() {
                             </div>
 
                             {canManageCalendar && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDeleteConfirm({
-                                    type: "evento",
-                                    id: ev.id,
-                                    name: ev.titulo,
-                                  })
-                                }
-                                title="Eliminar evento"
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditEventModal(ev)}
+                                  title="Editar evento"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-blue-700 hover:bg-blue-50"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteConfirm({
+                                      type: "evento",
+                                      id: ev.id,
+                                      name: ev.titulo,
+                                    })
+                                  }
+                                  title="Eliminar evento"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             )}
                           </div>
 
-                          {ev.descripcion && (
-                            <p className="text-[11px] text-slate-600 leading-relaxed">
-                              {ev.descripcion}
-                            </p>
-                          )}
+                          {(() => {
+                            const parsedDesc = parseEventDescription(ev.descripcion);
+                            return (
+                              <>
+                                {parsedDesc.text && (
+                                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                                    {parsedDesc.text}
+                                  </p>
+                                )}
+                                {parsedDesc.imageUrl && (
+                                  <img
+                                    src={parsedDesc.imageUrl}
+                                    alt={ev.titulo}
+                                    className="w-full max-h-44 object-cover rounded-lg border border-slate-200 mt-1"
+                                  />
+                                )}
+                              </>
+                            );
+                          })()}
 
                           <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
                             {ev.tipo_audiencia === "todos" ? (
@@ -3449,17 +3569,55 @@ export default function AdminSettingsPage() {
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Hora de Inicio (opcional):
                   </label>
-                  <input
-                    type="time"
-                    value={eventTime}
-                    onChange={(e) => setEventTime(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={eventHour12}
+                      onChange={(e) => setEventHour12(e.target.value)}
+                      className="w-full px-2 py-2 text-xs font-bold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    >
+                      <option value="">--</option>
+                      {Array.from({ length: 12 }, (_, idx) => {
+                        const val = String(idx + 1).padStart(2, "0");
+                        return (
+                          <option key={val} value={val}>
+                            {val}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <span className="text-xs font-black text-slate-500">:</span>
+                    <select
+                      value={eventMinute}
+                      onChange={(e) => setEventMinute(e.target.value)}
+                      disabled={!eventHour12}
+                      className="w-full px-2 py-2 text-xs font-bold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-50"
+                    >
+                      {Array.from({ length: 60 }, (_, idx) => {
+                        const val = String(idx).padStart(2, "0");
+                        return (
+                          <option key={val} value={val}>
+                            {val}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <select
+                      value={eventPeriod}
+                      onChange={(e) =>
+                        setEventPeriod(e.target.value === "PM" ? "PM" : "AM")
+                      }
+                      disabled={!eventHour12}
+                      className="px-2.5 py-2 text-xs font-black rounded-xl border border-slate-300 bg-slate-50 text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-50"
+                    >
+                      <option value="AM">AM</option>
+                      <option value="PM">PM</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
                   Descripción (opcional):
                 </label>
                 <textarea
@@ -3469,6 +3627,55 @@ export default function AdminSettingsPage() {
                   placeholder="Detalles, lugar o indicaciones para los asistentes..."
                   className="w-full px-3 py-2 text-xs font-medium rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
+
+                <div className="p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                      <ImageIcon className="w-3.5 h-3.5 text-blue-700" />
+                      <span>Imagen adjunta (opcional • JPG, PNG, WEBP)</span>
+                    </span>
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-[11px] font-bold text-slate-700 cursor-pointer">
+                      <Upload className="w-3 h-3" />
+                      <span>{eventImagePreview ? "Cambiar" : "Subir imagen"}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          if (f.size > 3 * 1024 * 1024) {
+                            showToast("La imagen no debe superar 3 MB.", "error");
+                            return;
+                          }
+                          setEventImageFile(f);
+                          setEventImagePreview(URL.createObjectURL(f));
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {eventImagePreview && (
+                    <div className="relative">
+                      <img
+                        src={eventImagePreview}
+                        alt="Vista previa"
+                        className="w-full max-h-40 object-cover rounded-lg border border-slate-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEventImageFile(null);
+                          setEventImagePreview(null);
+                          setEventExistingImageUrl(null);
+                        }}
+                        className="mt-1.5 text-[11px] font-bold text-rose-700 hover:underline"
+                      >
+                        Quitar imagen
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-2.5">

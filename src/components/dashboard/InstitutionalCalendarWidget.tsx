@@ -11,6 +11,7 @@ import {
   formatEventTimeLabel,
   getTodayLocalIso,
   isCalendarManagerRole,
+  parseEventDescription,
   sortCalendarEvents,
 } from "@/lib/calendarUtils";
 import {
@@ -260,6 +261,7 @@ export function InstitutionalCalendarWidget({
             const recipientsCount = Array.isArray(ev.destinatarios_ids)
               ? ev.destinatarios_ids.length
               : 0;
+            const parsedDesc = parseEventDescription(ev.descripcion);
 
             return (
               <div
@@ -308,10 +310,18 @@ export function InstitutionalCalendarWidget({
                     {ev.titulo}
                   </h3>
 
-                  {ev.descripcion && (
+                  {parsedDesc.text && (
                     <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
-                      {ev.descripcion}
+                      {parsedDesc.text}
                     </p>
+                  )}
+
+                  {parsedDesc.imageUrl && (
+                    <img
+                      src={parsedDesc.imageUrl}
+                      alt={ev.titulo}
+                      className="w-full h-28 object-cover rounded-lg border border-slate-200 mt-1"
+                    />
                   )}
                 </div>
 

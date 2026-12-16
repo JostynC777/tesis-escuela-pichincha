@@ -30,6 +30,8 @@ export default function TeacherGradesDashboardPage() {
   const [subjects, setSubjects] = useState<Asignatura[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
+  const [courseSubjectIdsMap, setCourseSubjectIdsMap] = useState<Record<string, string[]>>({});
+  const [isAdminScope, setIsAdminScope] = useState<boolean>(false);
   const [docenteId, setDocenteId] = useState<string>("");
   const [userRole, setUserRole] = useState<string>("");
 
@@ -57,7 +59,7 @@ export default function TeacherGradesDashboardPage() {
   useEffect(() => {
     async function loadCatalogs() {
       try {
-        const [scope, { data: coursesData }, { data: subjectsData }] =
+        const [scope, { data: coursesData }, { data: subjectsData }, authRes] =
           await Promise.all([
             getUserCourseScope(),
             supabase
@@ -65,29 +67,73 @@ export default function TeacherGradesDashboardPage() {
               .select("*, tutor:perfiles_usuarios(id, nombres_completos)")
               .order("orden"),
             supabase.from("asignaturas").select("*").order("nombre"),
+            supabase.auth.getUser(),
           ]);
 
+        setIsAdminScope(Boolean(scope.isAdmin));
         const allCourses = (coursesData || []) as unknown as Curso[];
-        const visibleCourses =
-          scope.allowedCourseIds !== null
-            ? allCourses.filter((c) => scope.allowedCourseIds!.includes(c.id))
-            : allCourses;
-
         const sList = (subjectsData || []) as unknown as Asignatura[];
+
+        const candidateIds = Array.from(
+          new Set([authRes?.data?.user?.id, scope.profileId].filter(Boolean))
+        ) as string[];
+
+        const subMap: Record<string, string[]> = {};
+        const dacCourseIds = new Set<string>();
+
+        if (!scope.isAdmin && candidateIds.length > 0) {
+          const { data: dacRows } = await (supabase as any)
+            .from("docente_asignatura_curso")
+            .select("curso_id, asignatura_id, activo")
+            .in("docente_id", candidateIds);
+
+          (dacRows || []).forEach((row: any) => {
+            if (row.activo === false) return;
+            const cid = String(row.curso_id || "");
+            const sid = String(row.asignatura_id || "");
+            if (!cid) return;
+            dacCourseIds.add(cid);
+            if (sid) {
+              const cur = subMap[cid] || [];
+              if (!cur.includes(sid)) cur.push(sid);
+              subMap[cid] = cur;
+            }
+          });
+        }
+
+        const visibleCourses = scope.isAdmin
+          ? allCourses
+          : allCourses.filter(
+              (c) =>
+                (scope.allowedCourseIds !== null &&
+                  scope.allowedCourseIds.includes(c.id)) ||
+                dacCourseIds.has(c.id) ||
+                Boolean(
+                  (c as any).docente_tutor_id &&
+                    candidateIds.includes((c as any).docente_tutor_id)
+                )
+            );
+
+        setCourseSubjectIdsMap(subMap);
         setCourses(visibleCourses);
         setSubjects(sList);
 
         if (visibleCourses.length > 0) {
-          setSelectedCourseId(visibleCourses[0].id);
+          const firstId = visibleCourses[0].id;
+          setSelectedCourseId(firstId);
+          const allowedSubjIds = subMap[firstId];
+          if (!scope.isAdmin && allowedSubjIds && allowedSubjIds.length > 0) {
+            const firstMatch = sList.find((s) => allowedSubjIds.includes(s.id));
+            setSelectedSubjectId(firstMatch?.id || "");
+          } else if (sList.length > 0) {
+            const defaultSubject =
+              sList.find((s) => s.nombre.toLowerCase().includes("ciencias")) || sList[0];
+            setSelectedSubjectId(defaultSubject.id);
+          }
         } else {
           setSelectedCourseId("");
+          setSelectedSubjectId("");
           setLoading(false);
-        }
-
-        if (sList.length > 0) {
-          const defaultSubject =
-            sList.find((s) => s.nombre.toLowerCase().includes("ciencias")) || sList[0];
-          setSelectedSubjectId(defaultSubject.id);
         }
 
         if (scope.profileId) {
@@ -106,6 +152,24 @@ export default function TeacherGradesDashboardPage() {
     () => courses.find((c) => c.id === selectedCourseId) || courses[0] || null,
     [courses, selectedCourseId]
   );
+
+  const visibleSubjects = useMemo(() => {
+    if (isAdminScope) return subjects;
+    const allowedIds = courseSubjectIdsMap[selectedCourseId];
+    if (allowedIds && allowedIds.length > 0) {
+      return subjects.filter((s) => allowedIds.includes(s.id));
+    }
+    return subjects;
+  }, [subjects, isAdminScope, courseSubjectIdsMap, selectedCourseId]);
+
+  useEffect(() => {
+    if (
+      visibleSubjects.length > 0 &&
+      !visibleSubjects.some((s) => s.id === selectedSubjectId)
+    ) {
+      setSelectedSubjectId(visibleSubjects[0].id);
+    }
+  }, [visibleSubjects, selectedSubjectId]);
 
   // Cargar estudiantes, calificaciones (3 trimestres) y asistencias
   const fetchSabanaData = useCallback(async () => {
@@ -415,7 +479,7 @@ export default function TeacherGradesDashboardPage() {
               onChange={(e) => setSelectedSubjectId(e.target.value)}
               className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-800 text-xs font-bold focus:border-blue-600 outline-none"
             >
-              {subjects.map((sub) => (
+              {visibleSubjects.map((sub) => (
                 <option key={sub.id} value={sub.id}>
                   {sub.nombre}
                 </option>

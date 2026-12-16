@@ -142,6 +142,12 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
       badge: "Nómina & QR",
     },
     {
+      name: "Horarios de Clases",
+      href: "/dashboard/horarios",
+      icon: CalendarClock,
+      badge: "PDF / Excel",
+    },
+    {
       name: "Casos de Vulnerabilidad",
       href: "/dashboard/dece/vulnerabilidad",
       icon: ShieldAlert,
