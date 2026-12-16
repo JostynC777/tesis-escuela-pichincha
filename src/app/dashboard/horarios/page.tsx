@@ -107,7 +107,9 @@ export default function HorariosClasesPage() {
   const [formTitulo, setFormTitulo] = useState<string>("");
   const [formFile, setFormFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [isImportingBlocks, setIsImportingBlocks] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const importInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
 
@@ -409,6 +411,51 @@ export default function HorariosClasesPage() {
     }
   };
 
+  const handleImportBlocksChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    setIsImportingBlocks(true);
+    try {
+      const accessToken = await getAccessToken();
+      if (!accessToken) {
+        throw new Error("Tu sesión ha expirado. Inicia sesión nuevamente.");
+      }
+
+      const fd = new FormData();
+      Array.from(fileList).forEach((f) => fd.append("files", f));
+
+      const res = await fetch("/api/horarios/importar", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: fd,
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "No se pudieron importar los bloques.");
+      }
+
+      showToast(
+        `Importados ${json.totalInserted || 0} bloques horarios en ${(json.courses || []).length} curso(s).`,
+        "success"
+      );
+    } catch (err: any) {
+      showToast(
+        translateSupabaseError(err, err?.message || "Error al importar bloques."),
+        "error"
+      );
+    } finally {
+      setIsImportingBlocks(false);
+      if (importInputRef.current) {
+        importInputRef.current.value = "";
+      }
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fadeIn">
       {toast && (
@@ -440,15 +487,47 @@ export default function HorariosClasesPage() {
           </p>
         </div>
 
-        {canUploadInActiveTab && (
-          <button
-            onClick={() => openUploadModal(null)}
-            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold shadow transition-colors"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Subir Horario (PDF, Excel y Word)</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {isDirective && (
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                multiple
+                accept=".xlsx,.xls,.docx"
+                onChange={handleImportBlocksChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={isImportingBlocks}
+                onClick={() => importInputRef.current?.click()}
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow transition-colors disabled:opacity-60"
+              >
+                {isImportingBlocks ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="w-4 h-4" />
+                )}
+                <span>
+                  {isImportingBlocks
+                    ? "Importando bloques..."
+                    : "Importar Bloques (Excel / Word)"}
+                </span>
+              </button>
+            </>
+          )}
+
+          {canUploadInActiveTab && (
+            <button
+              onClick={() => openUploadModal(null)}
+              className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold shadow transition-colors"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Subir Horario (PDF, Excel y Word)</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm w-fit">

@@ -196,14 +196,57 @@ export default function HybridAttendancePage() {
             });
           });
 
-        setCourseSubjectsMap(subjectsByCourse);
-        setCourses(visibleCourses);
+        const params =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search)
+            : null;
+        const qCurso = params?.get("curso")?.trim() || "";
+        const qAsignatura = params?.get("asignatura")?.trim() || "";
+
         if (visibleCourses.length > 0) {
-          const firstId = visibleCourses[0].id;
-          setSelectedCourseId(firstId);
-          const initialSubjs = subjectsByCourse[firstId] || [];
-          setSelectedSubject(initialSubjs.length > 0 ? initialSubjs[0] : "GENERAL");
+          const matchedCourse = qCurso
+            ? visibleCourses.find(
+                (c) =>
+                  normalizeCursoKey(c.nombre) === normalizeCursoKey(qCurso)
+              )
+            : null;
+          const targetCourse = matchedCourse || visibleCourses[0];
+          const targetId = targetCourse.id;
+
+          const initialSubjs = [...(subjectsByCourse[targetId] || [])];
+          let chosenSubj =
+            initialSubjs.length > 0 ? initialSubjs[0] : "GENERAL";
+
+          if (qAsignatura) {
+            const normQ = qAsignatura
+              .normalize("NFD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .toLowerCase()
+              .trim();
+            const foundSubj = initialSubjs.find((s) => {
+              const ns = s
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase()
+                .trim();
+              return ns === normQ || ns.includes(normQ) || normQ.includes(ns);
+            });
+            if (foundSubj) {
+              chosenSubj = foundSubj;
+            } else {
+              initialSubjs.push(qAsignatura);
+              subjectsByCourse[targetId] = initialSubjs;
+              chosenSubj = qAsignatura;
+            }
+          }
+
+          setCourseSubjectsMap(subjectsByCourse);
+          setCourses(visibleCourses);
+          setSelectedCourseId(targetId);
+          setSelectedSubject(chosenSubj);
         } else {
+          setCourseSubjectsMap(subjectsByCourse);
+          setCourses(visibleCourses);
           setSelectedCourseId("");
           setStudentsState([]);
           setLoading(false);

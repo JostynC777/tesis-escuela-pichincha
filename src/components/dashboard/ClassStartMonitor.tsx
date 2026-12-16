@@ -25,6 +25,59 @@ interface SesionClaseRow {
   estado: "programada" | "completada" | "cancelada" | string;
 }
 
+interface HorarioClaseRow {
+  id: string;
+  curso_id: string | null;
+  curso_nombre: string;
+  docente_id: string | null;
+  asignatura: string;
+  dia_semana: number;
+  hora_inicio: string;
+  hora_fin: string;
+  activo?: boolean;
+}
+
+function getGuayaquilNow(): {
+  dayOfWeek: number;
+  totalMinutes: number;
+  hhmm: string;
+} {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Guayaquil",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+
+  const wdStr = parts.find((p) => p.type === "weekday")?.value || "";
+  const hhStr = parts.find((p) => p.type === "hour")?.value || "00";
+  const mmStr = parts.find((p) => p.type === "minute")?.value || "00";
+
+  const wdMap: Record<string, number> = {
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+    Sun: 7,
+  };
+  const hh = Number(hhStr) % 24;
+  const mm = Number(mmStr);
+  return {
+    dayOfWeek: wdMap[wdStr] || 0,
+    totalMinutes: hh * 60 + mm,
+    hhmm: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+  };
+}
+
+function parseTimeToMinutes(hhmm: string): number {
+  const m = String(hhmm || "").trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return -1;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
 function formatHHMM(date: Date): string {
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
@@ -94,6 +147,8 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
   const [authUserId, setAuthUserId] = useState<string>("");
   const [profileId, setProfileId] = useState<string>("");
   const [cursoNombre, setCursoNombre] = useState<string>("Curso Asignado");
+  const [scheduleBlocks, setScheduleBlocks] = useState<HorarioClaseRow[]>([]);
+  const [clockTick, setClockTick] = useState<number>(() => Date.now());
   const [activeSession, setActiveSession] = useState<SesionClaseRow | null>(
     null
   );
@@ -160,6 +215,36 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
           const courseRow = cData as { nombre?: string } | null;
           if (!cancelled && courseRow?.nombre) {
             setCursoNombre(courseRow.nombre);
+          }
+        }
+
+        if (ids.length > 0) {
+          const { data: hcOwn } = await (supabase as any)
+            .from("horarios_clases")
+            .select("*")
+            .in("docente_id", ids)
+            .eq("activo", true);
+
+          let mergedBlocks: HorarioClaseRow[] = (hcOwn || []) as HorarioClaseRow[];
+
+          if (
+            mergedBlocks.length === 0 &&
+            scope.allowedCourseIds &&
+            scope.allowedCourseIds.length === 1
+          ) {
+            const { data: hcCourse } = await (supabase as any)
+              .from("horarios_clases")
+              .select("*")
+              .eq("curso_id", scope.allowedCourseIds[0])
+              .is("docente_id", null)
+              .eq("activo", true);
+            if (hcCourse && hcCourse.length > 0) {
+              mergedBlocks = hcCourse as HorarioClaseRow[];
+            }
+          }
+
+          if (!cancelled) {
+            setScheduleBlocks(mergedBlocks);
           }
         }
 
@@ -455,12 +540,108 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
     }
   };
 
+  useEffect(() => {
+    if (!isDocente) return;
+    const t = setInterval(() => setClockTick(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, [isDocente]);
+
+  const detectedClass = useMemo(() => {
+    void clockTick;
+    if (scheduleBlocks.length === 0) return null;
+    const now = getGuayaquilNow();
+    if (now.dayOfWeek < 1 || now.dayOfWeek > 5) return null;
+
+    const todayBlocks = scheduleBlocks.filter(
+      (b) => b.dia_semana === now.dayOfWeek
+    );
+    if (todayBlocks.length === 0) return null;
+
+    for (const b of todayBlocks) {
+      const startMin = parseTimeToMinutes(b.hora_inicio);
+      const endMin = parseTimeToMinutes(b.hora_fin);
+      if (startMin >= 0 && endMin > startMin) {
+        if (now.totalMinutes >= startMin && now.totalMinutes < endMin) {
+          return { block: b, status: "in_progress" as const, minutesUntil: 0 };
+        }
+      }
+    }
+
+    let bestUpcoming: {
+      block: HorarioClaseRow;
+      status: "upcoming";
+      minutesUntil: number;
+    } | null = null;
+    for (const b of todayBlocks) {
+      const startMin = parseTimeToMinutes(b.hora_inicio);
+      if (startMin > now.totalMinutes) {
+        const diff = startMin - now.totalMinutes;
+        if (diff <= 10 && (!bestUpcoming || diff < bestUpcoming.minutesUntil)) {
+          bestUpcoming = {
+            block: b,
+            status: "upcoming",
+            minutesUntil: diff,
+          };
+        }
+      }
+    }
+
+    return bestUpcoming;
+  }, [scheduleBlocks, clockTick]);
+
   const activeTargetLabel = activeSession
     ? formatHHMM(new Date(activeSession.inicia_en))
     : "";
 
   return (
     <>
+      {detectedClass && (
+        <div
+          className={`flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold print:hidden ${
+            detectedClass.status === "in_progress"
+              ? "bg-[#ECFDF5] border-[#BBF7D0] text-[#15803D]"
+              : "bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]"
+          }`}
+        >
+          <span
+            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide ${
+              detectedClass.status === "in_progress"
+                ? "bg-emerald-700 text-white"
+                : "bg-amber-600 text-white"
+            }`}
+          >
+            {detectedClass.status === "in_progress"
+              ? "Clase en curso"
+              : `Inicia en ${detectedClass.minutesUntil} min`}
+          </span>
+          <span className="font-bold text-slate-900">
+            {detectedClass.block.curso_nombre}
+          </span>
+          <span className="text-slate-600 font-semibold">
+            {detectedClass.block.asignatura}
+          </span>
+          <span className="font-mono text-[11px] text-slate-500">
+            ({detectedClass.block.hora_inicio}–{detectedClass.block.hora_fin})
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              router.push(
+                `/dashboard/teacher/attendance?curso=${encodeURIComponent(
+                  detectedClass.block.curso_nombre
+                )}&asignatura=${encodeURIComponent(
+                  detectedClass.block.asignatura
+                )}`
+              )
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#103B8C] hover:bg-[#0D2F70] text-white text-[11px] font-bold shadow-xs transition-colors whitespace-nowrap"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Tomar Asistencia Ahora</span>
+          </button>
+        </div>
+      )}
+
       {activeSession ? (
         <div
           className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap shrink-0 print:hidden ${
@@ -490,10 +671,11 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
             setSelectedTime(getDefaultAlarmTimeValue());
             setShowScheduleModal(true);
           }}
-          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#103B8C] hover:bg-[#0D2F70] text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-xs transition-colors print:hidden"
+          title="Programar alarma manual"
+          className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold whitespace-nowrap shrink-0 transition-colors print:hidden"
         >
-          <AlarmClock className="w-3.5 h-3.5" />
-          <span>Alarma de Clase</span>
+          <AlarmClock className="w-3.5 h-3.5 text-[#103B8C]" />
+          <span className="hidden xl:inline">Alarma</span>
         </button>
       )}
 
