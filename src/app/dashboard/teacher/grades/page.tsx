@@ -4,6 +4,8 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
+import { isInicialOrPreparatoriaCourse } from "@/lib/inicialUtils";
+import { InicialDestrezasModule } from "@/components/teacher/InicialDestrezasModule";
 import { Curso, Asignatura } from "@/types/database.types";
 import {
   ActaPrefillContext,
@@ -493,6 +495,8 @@ export default function TeacherGradesPage() {
     setShowActaModal(true);
   };
 
+  const isInicialCourse = isInicialOrPreparatoriaCourse(selectedCourseName);
+
   return (
     <div className="space-y-6 pb-12">
       {!showActaModal && (
@@ -725,6 +729,14 @@ export default function TeacherGradesPage() {
         </div>
       </div>
 
+      {isInicialCourse && selectedCourseId ? (
+        <InicialDestrezasModule
+          courseId={selectedCourseId}
+          courseName={selectedCourseName}
+          docenteId={docenteId}
+        />
+      ) : (
+      <>
       <div>
         <div className="flex items-center justify-between mb-3 px-1">
           <div className="flex items-center gap-2">
@@ -1074,6 +1086,8 @@ export default function TeacherGradesPage() {
           </button>
         </div>
       </div>
+      </>
+      )}
 
       {/* Modal de Alerta de Desempeño (< 7) y Acta Oficial */}
       {showActaModal && (

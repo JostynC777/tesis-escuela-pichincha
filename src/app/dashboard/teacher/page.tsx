@@ -4,6 +4,8 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getUserCourseScope } from "@/lib/roleScope";
+import { isInicialOrPreparatoriaCourse } from "@/lib/inicialUtils";
+import { InicialDestrezasModule } from "@/components/teacher/InicialDestrezasModule";
 import { EncabezadoOficialPrint } from "@/components/dashboard/EncabezadoOficialPrint";
 import { Curso, Asignatura } from "@/types/database.types";
 import { GradeEditorModal, StudentGradeRecord } from "@/components/dashboard/GradeEditorModal";
@@ -152,6 +154,8 @@ export default function TeacherGradesDashboardPage() {
     () => courses.find((c) => c.id === selectedCourseId) || courses[0] || null,
     [courses, selectedCourseId]
   );
+
+  const isInicialCourse = isInicialOrPreparatoriaCourse(currentClass?.nombre);
 
   const visibleSubjects = useMemo(() => {
     if (isAdminScope) return subjects;
@@ -528,6 +532,13 @@ export default function TeacherGradesDashboardPage() {
         </div>
       </div>
 
+      {isInicialCourse && selectedCourseId ? (
+        <InicialDestrezasModule
+          courseId={selectedCourseId}
+          courseName={currentClass?.nombre || ""}
+          docenteId={docenteId}
+        />
+      ) : (
       <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-sm space-y-5">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
@@ -703,6 +714,7 @@ export default function TeacherGradesDashboardPage() {
           </table>
         </div>
       </div>
+      )}
 
       <GradeEditorModal
         student={editingStudent}
