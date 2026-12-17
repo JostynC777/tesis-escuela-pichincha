@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --background: #f8fafc;
   --foreground: #0f172a;
   --pichincha-azul: #103b8c;
@@ -78,8 +79,10 @@ html.dark .bg-white\/80 {
 }
 
 html.dark .bg-slate-50,
-html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/90,
 html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
 html.dark .bg-slate-50\/50,
 html.dark .bg-slate-100,
 html.dark .bg-gray-50,
@@ -90,30 +93,43 @@ html.dark .bg-gray-100 {
 html.dark .bg-rose-50,
 html.dark .bg-rose-50\/80,
 html.dark .bg-rose-100,
-html.dark .bg-rose-200 {
+html.dark .bg-rose-200,
+html.dark .bg-\[\#FEF2F2\] {
   background-color: rgba(136, 19, 55, 0.35) !important;
 }
 
 html.dark .bg-emerald-50,
-html.dark .bg-emerald-100 {
+html.dark .bg-emerald-50\/80,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-100,
+html.dark .bg-\[\#ECFDF5\] {
   background-color: rgba(16, 185, 129, 0.15) !important;
 }
 
 html.dark .bg-blue-50,
 html.dark .bg-blue-50\/80,
 html.dark .bg-blue-50\/70,
+html.dark .bg-blue-50\/50,
 html.dark .bg-blue-100 {
   background-color: rgba(59, 130, 246, 0.15) !important;
 }
 
 html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/50,
 html.dark .bg-indigo-100 {
   background-color: rgba(99, 102, 241, 0.15) !important;
 }
 
 html.dark .bg-amber-50,
-html.dark .bg-amber-100 {
-  background-color: rgba(245, 158, 11, 0.15) !important;
+html.dark .bg-amber-50\/90,
+html.dark .bg-amber-50\/80,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-100,
+html.dark .bg-yellow-50,
+html.dark .bg-\[\#FFFBEB\] {
+  background-color: rgba(120, 53, 15, 0.45) !important;
 }
 
 html.dark .border-slate-200,
@@ -124,12 +140,14 @@ html.dark .border-slate-300 {
 
 html.dark .border-rose-200,
 html.dark .border-rose-300,
-html.dark .border-rose-200\/80 {
+html.dark .border-rose-200\/80,
+html.dark .border-\[\#FECACA\] {
   border-color: rgba(190, 18, 60, 0.55) !important;
 }
 
 html.dark .border-emerald-200,
-html.dark .border-emerald-300 {
+html.dark .border-emerald-300,
+html.dark .border-\[\#BBF7D0\] {
   border-color: rgba(16, 185, 129, 0.35) !important;
 }
 
@@ -141,8 +159,11 @@ html.dark .border-indigo-200 {
   border-color: rgba(99, 102, 241, 0.35) !important;
 }
 
-html.dark .border-amber-200 {
-  border-color: rgba(245, 158, 11, 0.35) !important;
+html.dark .border-amber-200,
+html.dark .border-amber-300,
+html.dark .border-yellow-200,
+html.dark .border-\[\#FDE68A\] {
+  border-color: rgba(245, 158, 11, 0.38) !important;
 }
 
 html.dark .text-slate-900,
@@ -196,6 +217,11 @@ html.dark textarea {
   background-color: #1e293b !important;
   color: #f8fafc !important;
   border-color: #334155 !important;
+}
+
+html.dark select option {
+  background-color: #0f172a;
+  color: #f1f5f9;
 }
 
 html.dark table thead tr {

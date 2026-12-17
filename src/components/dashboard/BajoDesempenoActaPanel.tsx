@@ -415,16 +415,16 @@ export function BajoDesempenoActaPanel({
   return (
     <div className="space-y-6">
       {/* Barra de Acciones (oculta al imprimir) */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50/80 border border-amber-200 rounded-2xl p-4">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-800/60 rounded-2xl p-4">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-xl bg-amber-100 text-amber-800 shrink-0">
+          <div className="p-2 rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200 shrink-0">
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm font-black text-slate-900">
+            <h3 className="text-sm font-black text-amber-950 dark:text-amber-100">
               Informe / Acta Oficial: Ruta Alerta Temprana por Bajo Desempeño (&lt; 7.00)
             </h3>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-amber-800 dark:text-amber-200/90">
               Basado en la plantilla oficial{" "}
               <span className="font-semibold">Ruta Bajo desempeño V2.0</span>. Completa, guarda en Supabase o imprime para firmas.
             </p>

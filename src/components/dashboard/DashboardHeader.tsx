@@ -979,17 +979,17 @@ export function DashboardHeader({ onToggleMobileMenu }: DashboardHeaderProps) {
                 <button
                   type="button"
                   onClick={toggleTheme}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100 font-semibold transition-colors"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 font-semibold transition-colors"
                 >
                   <span className="flex items-center gap-2.5">
                     {isDark ? (
-                      <Sun className="w-4 h-4 text-amber-500" />
+                      <Sun className="w-4 h-4 text-amber-400" />
                     ) : (
                       <Moon className="w-4 h-4 text-indigo-600" />
                     )}
                     <span>{isDark ? "Tema Claro" : "Tema Oscuro"}</span>
                   </span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white dark:bg-slate-900 text-slate-700 dark:text-amber-300 border border-slate-200 dark:border-slate-700">
                     {isDark ? "Oscuro" : "Claro"}
                   </span>
                 </button>
