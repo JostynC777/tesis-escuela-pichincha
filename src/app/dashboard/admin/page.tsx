@@ -137,12 +137,12 @@ export default function AdminExecutiveDashboardPage() {
   const [inspectionSearch, setInspectionSearch] = useState<string>("");
   const [driveModalCourse, setDriveModalCourse] = useState<CourseMetric | null>(null);
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const [todayIso, setTodayIso] = useState<string>("");
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [stRes, cRes, uRes, sRes, dacRes, aRes, gRes, pRes, deceRes, wpRes] = await Promise.all([
+      const [stRes, cResRaw, uRes, sRes, dacRes, aRes, gRes, pResRaw, deceRes, wpRes] = await Promise.all([
         supabase.from("estudiantes").select("*, curso:cursos(nombre, nivel)").order("apellidos"),
         supabase.from("cursos").select("*, tutor:perfiles_usuarios(id, auth_user_id, nombres_completos, correo, carpeta_drive_url)").order("orden"),
         supabase.from("perfiles_usuarios").select("*").order("nombres_completos"),
@@ -155,28 +155,40 @@ export default function AdminExecutiveDashboardPage() {
         (supabase as any).from("planificaciones_semanas").select("docente_id, curso_id, numero_semana, tema_visto, visto_en"),
       ]);
 
-      if (stRes.data) setStudents(stRes.data as unknown as Estudiante[]);
-      if (cRes.data) {
-        const cList = cRes.data as unknown as Curso[];
+      let cResData = Array.isArray(cResRaw?.data) ? cResRaw.data : null;
+      if (!cResData && cResRaw?.error) {
+        const fallbackC = await supabase.from("cursos").select("*").order("orden");
+        cResData = Array.isArray(fallbackC?.data) ? fallbackC.data : [];
+      }
+
+      let pResData = Array.isArray(pResRaw?.data) ? pResRaw.data : null;
+      if (!pResData && pResRaw?.error) {
+        const fallbackP = await supabase.from("planificaciones").select("*");
+        pResData = Array.isArray(fallbackP?.data) ? fallbackP.data : [];
+      }
+
+      setStudents(Array.isArray(stRes?.data) ? (stRes.data as unknown as Estudiante[]) : []);
+      if (cResData) {
+        const cList = cResData as unknown as Curso[];
         setCourses(cList);
         if (cList.length > 0 && !selectedCourseId) {
-          const defaultC = cList.find((c) => c.nombre.includes("5")) || cList[0];
-          setSelectedCourseId(defaultC.id);
+          const defaultC = cList.find((c) => String(c?.nombre ?? "").includes("5")) || cList[0];
+          if (defaultC?.id) setSelectedCourseId(defaultC.id);
         }
       }
-      if (uRes.data) setTeachers(uRes.data as unknown as PerfilUsuario[]);
-      if (sRes.data) {
+      setTeachers(Array.isArray(uRes?.data) ? (uRes.data as unknown as PerfilUsuario[]) : []);
+      if (Array.isArray(sRes?.data)) {
         const sList = sRes.data as unknown as Asignatura[];
         setSubjects(sList);
-        if (sList.length > 0 && !selectedSubjectId) {
+        if (sList.length > 0 && !selectedSubjectId && sList[0]?.id) {
           setSelectedSubjectId(sList[0].id);
         }
       }
-      if (dacRes.data) setAssignments(dacRes.data as unknown as DocenteAsignaturaCurso[]);
-      if (aRes.data) setAttendances(aRes.data as unknown as Asistencia[]);
-      if (gRes.data) setGrades(gRes.data as unknown as Calificacion[]);
-      if (pRes.data) setPlans(pRes.data as unknown as Planificacion[]);
-      if (!deceRes.error) setDeceAlertsCount(deceRes.count || 0);
+      setAssignments(Array.isArray(dacRes?.data) ? (dacRes.data as unknown as DocenteAsignaturaCurso[]) : []);
+      setAttendances(Array.isArray(aRes?.data) ? (aRes.data as unknown as Asistencia[]) : []);
+      setGrades(Array.isArray(gRes?.data) ? (gRes.data as unknown as Calificacion[]) : []);
+      setPlans((pResData || []) as unknown as Planificacion[]);
+      if (!deceRes?.error) setDeceAlertsCount(deceRes?.count ?? 0);
       if (!wpRes?.error && Array.isArray(wpRes?.data)) {
         setWeeklyPlans(wpRes.data);
       } else {
@@ -191,6 +203,7 @@ export default function AdminExecutiveDashboardPage() {
 
   useEffect(() => {
     setMounted(true);
+    setTodayIso(new Date().toISOString().slice(0, 10));
     async function verifyAndLoad() {
       const scope = await getUserCourseScope();
       if (!scope.isAdmin) {
@@ -274,8 +287,12 @@ export default function AdminExecutiveDashboardPage() {
   }, [grades]);
 
   const planificacionesStats = useMemo(() => {
-    const totalTeachers = teachers.filter((t) => t.rol.toLowerCase().includes("docente")).length;
-    const subidas = plans.length;
+    const safeTeachers = teachers ?? [];
+    const safePlans = plans ?? [];
+    const totalTeachers = safeTeachers.filter((t) =>
+      String(t?.rol ?? "").toLowerCase().includes("docente")
+    ).length;
+    const subidas = safePlans.length;
     const porcentajeCumplimiento =
       totalTeachers > 0 && subidas > 0
         ? Math.min(100, Math.round((subidas / (totalTeachers * 2)) * 100))
@@ -326,11 +343,14 @@ export default function AdminExecutiveDashboardPage() {
 
       return {
         id: c.id,
-        nombre: c.nombre,
-        nivel: c.nivel,
-        orden: c.orden,
-        tutorNombre: c.tutor ? c.tutor.nombres_completos : "Por Asignar",
-        tutorCorreo: c.tutor ? c.tutor.correo : "",
+        nombre: c?.nombre ?? "Curso",
+        nivel: c?.nivel ?? "",
+        orden: c?.orden ?? 0,
+        tutorNombre:
+          (c?.tutor as any)?.nombres_completos ??
+          tutorProfile?.nombres_completos ??
+          "Por Asignar",
+        tutorCorreo: (c?.tutor as any)?.correo ?? tutorProfile?.correo ?? "",
         tutorDriveUrl,
         tutorDriveFolderId,
         totalEstudiantes: courseStudents.length,
@@ -350,13 +370,19 @@ export default function AdminExecutiveDashboardPage() {
 
   // Métricas agregadas por Docente
   const teacherMetricsList: TeacherMetric[] = useMemo(() => {
-    const docOnly = teachers.filter((t) => t.rol.toLowerCase().includes("docente") || t.rol.toLowerCase().includes("admin"));
+    const safeTeachers = teachers ?? [];
+    const safeAssignments = assignments ?? [];
+    const safePlans = plans ?? [];
+    const docOnly = safeTeachers.filter((t) => {
+      const r = String(t?.rol ?? "").toLowerCase();
+      return r.includes("docente") || r.includes("admin");
+    });
     return docOnly.map((t) => {
-      const teacherAssigns = assignments.filter((a) => a.docente_id === t.id);
-      const cursosAsignados = Array.from(new Set(teacherAssigns.map((a) => a.curso?.nombre).filter(Boolean))) as string[];
-      const materiasAsignadas = Array.from(new Set(teacherAssigns.map((a) => a.asignatura?.nombre).filter(Boolean))) as string[];
-      const teacherPlans = plans.filter((p) => p.docente_id === t.id);
-      const totalHoras = teacherAssigns.reduce((acc, a) => acc + (a.horas_semanales || 0), 0);
+      const teacherAssigns = safeAssignments.filter((a) => a?.docente_id === t.id);
+      const cursosAsignados = Array.from(new Set(teacherAssigns.map((a) => a?.curso?.nombre).filter(Boolean))) as string[];
+      const materiasAsignadas = Array.from(new Set(teacherAssigns.map((a) => a?.asignatura?.nombre).filter(Boolean))) as string[];
+      const teacherPlans = safePlans.filter((p) => p?.docente_id === t.id);
+      const totalHoras = teacherAssigns.reduce((acc, a) => acc + (a?.horas_semanales || 0), 0);
 
       const cumplimiento =
         teacherAssigns.length > 0 && teacherPlans.length > 0
@@ -365,10 +391,10 @@ export default function AdminExecutiveDashboardPage() {
 
       return {
         id: t.id,
-        nombres_completos: t.nombres_completos,
-        correo: t.correo,
-        cargo: t.cargo || "Docente Titular",
-        titulo_academico: t.titulo_academico,
+        nombres_completos: t?.nombres_completos ?? "Sin Nombre",
+        correo: t?.correo ?? "",
+        cargo: t?.cargo || "Docente Titular",
+        titulo_academico: t?.titulo_academico ?? null,
         cursosAsignados,
         materiasAsignadas,
         cumplimientoPlanificacion: cumplimiento,
@@ -782,7 +808,7 @@ export default function AdminExecutiveDashboardPage() {
             <div className="mt-5 p-4 rounded-2xl bg-white border border-slate-200/90 shadow-sm flex flex-wrap items-center justify-between gap-4 text-xs">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-800 font-black flex items-center justify-center text-sm">
-                  {selectedCourse.nombre.slice(0, 3)}
+                  {String(selectedCourse?.nombre ?? "UE").slice(0, 3)}
                 </div>
                 <div>
                   <h3 className="font-black text-slate-900 text-sm">
@@ -1562,7 +1588,7 @@ export default function AdminExecutiveDashboardPage() {
             </div>
 
             <div className="w-full h-64 relative flex items-center justify-center">
-              {mounted && (
+              {mounted && (asistenciaStats.qrPorcentaje > 0 || asistenciaStats.manualPorcentaje > 0) ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Tooltip />
@@ -1581,6 +1607,8 @@ export default function AdminExecutiveDashboardPage() {
                     </Pie>
                   </PieChart>
                 </ResponsiveContainer>
+              ) : (
+                <div className="w-44 h-44 rounded-full border-[14px] border-slate-100" />
               )}
 
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
@@ -1655,7 +1683,7 @@ export default function AdminExecutiveDashboardPage() {
         </div>
 
         <div className="w-full h-80">
-          {mounted && (
+          {mounted && (trafficLightData ?? []).length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={trafficLightData}
@@ -1701,6 +1729,10 @@ export default function AdminExecutiveDashboardPage() {
                 />
               </BarChart>
             </ResponsiveContainer>
+          ) : (
+            <div className="h-full flex items-center justify-center text-xs font-semibold text-slate-400">
+              Sin datos suficientes para graficar el semáforo de calificaciones.
+            </div>
           )}
         </div>
       </div>
