@@ -441,6 +441,92 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
     };
   }, [selectedTime, modalNowMs]);
 
+  useEffect(() => {
+    if (!isDocente) return;
+    const t = setInterval(() => setClockTick(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, [isDocente]);
+
+  useEffect(() => {
+    if (!isDocente || scheduleBlocks.length === 0) return;
+    const now = getGuayaquilNow();
+    purgeObsoleteLocalAlarms(now.dateStr);
+    if (now.dayOfWeek < 1 || now.dayOfWeek > 5) return;
+
+    for (const b of scheduleBlocks) {
+      if (b.dia_semana !== now.dayOfWeek) continue;
+      const startMin = parseTimeToMinutes(b.hora_inicio);
+      if (startMin < 0) continue;
+      if (now.totalMinutes >= startMin - 10 && now.totalMinutes <= startMin + 15) {
+        const key = `sga_block_alert_${now.dateStr}_${b.id}`;
+        try {
+          if (typeof window !== "undefined" && window.localStorage) {
+            if (window.localStorage.getItem(key)) continue;
+            window.localStorage.setItem(key, "1");
+          }
+        } catch {}
+        setTriggeredBlock(b);
+        playGentleChime();
+        setShowAlarmModal(true);
+        if (
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted"
+        ) {
+          try {
+            new Notification(`Clase: ${b.curso_nombre} — ${b.asignatura}`, {
+              body: `Horario ${b.hora_inicio} - ${b.hora_fin}. Es momento de tomar asistencia.`,
+            });
+          } catch {}
+        }
+        break;
+      }
+    }
+  }, [isDocente, scheduleBlocks, clockTick]);
+
+  const detectedClass = useMemo(() => {
+    void clockTick;
+    if (scheduleBlocks.length === 0) return null;
+    const now = getGuayaquilNow();
+    if (now.dayOfWeek < 1 || now.dayOfWeek > 5) return null;
+
+    const todayBlocks = scheduleBlocks.filter(
+      (b) => b.dia_semana === now.dayOfWeek
+    );
+    if (todayBlocks.length === 0) return null;
+
+    for (const b of todayBlocks) {
+      const startMin = parseTimeToMinutes(b.hora_inicio);
+      const endMin = parseTimeToMinutes(b.hora_fin);
+      if (startMin >= 0 && endMin > startMin) {
+        if (now.totalMinutes >= startMin && now.totalMinutes < endMin) {
+          return { block: b, status: "in_progress" as const, minutesUntil: 0 };
+        }
+      }
+    }
+
+    let bestUpcoming: {
+      block: HorarioClaseRow;
+      status: "upcoming";
+      minutesUntil: number;
+    } | null = null;
+    for (const b of todayBlocks) {
+      const startMin = parseTimeToMinutes(b.hora_inicio);
+      if (startMin > now.totalMinutes) {
+        const diff = startMin - now.totalMinutes;
+        if (diff <= 10 && (!bestUpcoming || diff < bestUpcoming.minutesUntil)) {
+          bestUpcoming = {
+            block: b,
+            status: "upcoming",
+            minutesUntil: diff,
+          };
+        }
+      }
+    }
+
+    return bestUpcoming;
+  }, [scheduleBlocks, clockTick]);
+
   if (!isDocente) return null;
 
   const handleScheduleClass = async (e: React.FormEvent) => {
@@ -613,92 +699,6 @@ export function ClassStartMonitor({ isDocente }: { isDocente: boolean }) {
       setSaving(false);
     }
   };
-
-  useEffect(() => {
-    if (!isDocente) return;
-    const t = setInterval(() => setClockTick(Date.now()), 15000);
-    return () => clearInterval(t);
-  }, [isDocente]);
-
-  useEffect(() => {
-    if (!isDocente || scheduleBlocks.length === 0) return;
-    const now = getGuayaquilNow();
-    purgeObsoleteLocalAlarms(now.dateStr);
-    if (now.dayOfWeek < 1 || now.dayOfWeek > 5) return;
-
-    for (const b of scheduleBlocks) {
-      if (b.dia_semana !== now.dayOfWeek) continue;
-      const startMin = parseTimeToMinutes(b.hora_inicio);
-      if (startMin < 0) continue;
-      if (now.totalMinutes >= startMin - 10 && now.totalMinutes <= startMin + 15) {
-        const key = `sga_block_alert_${now.dateStr}_${b.id}`;
-        try {
-          if (typeof window !== "undefined" && window.localStorage) {
-            if (window.localStorage.getItem(key)) continue;
-            window.localStorage.setItem(key, "1");
-          }
-        } catch {}
-        setTriggeredBlock(b);
-        playGentleChime();
-        setShowAlarmModal(true);
-        if (
-          typeof window !== "undefined" &&
-          "Notification" in window &&
-          Notification.permission === "granted"
-        ) {
-          try {
-            new Notification(`Clase: ${b.curso_nombre} — ${b.asignatura}`, {
-              body: `Horario ${b.hora_inicio} - ${b.hora_fin}. Es momento de tomar asistencia.`,
-            });
-          } catch {}
-        }
-        break;
-      }
-    }
-  }, [isDocente, scheduleBlocks, clockTick]);
-
-  const detectedClass = useMemo(() => {
-    void clockTick;
-    if (scheduleBlocks.length === 0) return null;
-    const now = getGuayaquilNow();
-    if (now.dayOfWeek < 1 || now.dayOfWeek > 5) return null;
-
-    const todayBlocks = scheduleBlocks.filter(
-      (b) => b.dia_semana === now.dayOfWeek
-    );
-    if (todayBlocks.length === 0) return null;
-
-    for (const b of todayBlocks) {
-      const startMin = parseTimeToMinutes(b.hora_inicio);
-      const endMin = parseTimeToMinutes(b.hora_fin);
-      if (startMin >= 0 && endMin > startMin) {
-        if (now.totalMinutes >= startMin && now.totalMinutes < endMin) {
-          return { block: b, status: "in_progress" as const, minutesUntil: 0 };
-        }
-      }
-    }
-
-    let bestUpcoming: {
-      block: HorarioClaseRow;
-      status: "upcoming";
-      minutesUntil: number;
-    } | null = null;
-    for (const b of todayBlocks) {
-      const startMin = parseTimeToMinutes(b.hora_inicio);
-      if (startMin > now.totalMinutes) {
-        const diff = startMin - now.totalMinutes;
-        if (diff <= 10 && (!bestUpcoming || diff < bestUpcoming.minutesUntil)) {
-          bestUpcoming = {
-            block: b,
-            status: "upcoming",
-            minutesUntil: diff,
-          };
-        }
-      }
-    }
-
-    return bestUpcoming;
-  }, [scheduleBlocks, clockTick]);
 
   const activeTargetLabel = activeSession
     ? formatHHMM(new Date(activeSession.inicia_en))
