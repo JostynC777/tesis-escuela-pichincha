@@ -83,6 +83,7 @@ export default function HybridAttendancePage() {
   const [courses, setCourses] = useState<Curso[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<string>("");
   const [courseSubjectsMap, setCourseSubjectsMap] = useState<Record<string, string[]>>({});
+  const [courseSubjectIdMap, setCourseSubjectIdMap] = useState<Record<string, Record<string, string>>>({});
   const [selectedSubject, setSelectedSubject] = useState<string>("GENERAL");
   const [studentsState, setStudentsState] = useState<StudentRowState[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -169,6 +170,7 @@ export default function HybridAttendancePage() {
 
         const { data: dacRows } = await dacQuery;
         const subjectsByCourse: Record<string, string[]> = {};
+        const subjectIdsByCourse: Record<string, Record<string, string>> = {};
         const courseKeyToIds = new Map<string, string[]>();
         visibleCourses.forEach((c) => {
           const k = normalizeCursoKey(c.nombre);
@@ -183,6 +185,7 @@ export default function HybridAttendancePage() {
           .filter((r: any) => r.activo !== false && r.asignatura?.nombre)
           .forEach((r: any) => {
             const subjName = String(r.asignatura.nombre).trim();
+            const subjId = r.asignatura?.id ? String(r.asignatura.id) : "";
             const targetIds = new Set<string>();
             if (r.curso_id) targetIds.add(String(r.curso_id));
             const k = normalizeCursoKey(r.curso?.nombre);
@@ -193,8 +196,13 @@ export default function HybridAttendancePage() {
               const cur = subjectsByCourse[cid] || [];
               if (!cur.includes(subjName)) cur.push(subjName);
               subjectsByCourse[cid] = cur;
+              if (subjId) {
+                subjectIdsByCourse[cid] = subjectIdsByCourse[cid] || {};
+                subjectIdsByCourse[cid][subjName] = subjId;
+              }
             });
           });
+        setCourseSubjectIdMap(subjectIdsByCourse);
 
         const params =
           typeof window !== "undefined"
@@ -276,6 +284,61 @@ export default function HybridAttendancePage() {
     setSelectedSubject(nextSubjs.length > 0 ? nextSubjs[0] : "GENERAL");
   };
 
+  const selectedSubjectId = useMemo(() => {
+    if (!selectedCourseId || !selectedSubject) return null;
+    return courseSubjectIdMap[selectedCourseId]?.[selectedSubject] || null;
+  }, [courseSubjectIdMap, selectedCourseId, selectedSubject]);
+
+  const pickBestAttendanceByStudent = (
+    rows: any[],
+    targetSubject: string,
+    targetSubjectId: string | null
+  ): Map<string, any> => {
+    const map = new Map<string, any>();
+    const normTarget = String(targetSubject || "GENERAL").trim().toUpperCase();
+
+    const isExactMatch = (row: any) => {
+      if (targetSubjectId && row.asignatura_id === targetSubjectId) return true;
+      const rSubj = String(row.asignatura || "").trim().toUpperCase();
+      return normTarget !== "GENERAL" && rSubj === normTarget;
+    };
+
+    const isGeneralOrNull = (row: any) => {
+      if (row.asignatura_id === null || row.asignatura_id === undefined) {
+        const rSubj = String(row.asignatura || "").trim().toUpperCase();
+        return !rSubj || rSubj === "GENERAL" || rSubj === normTarget;
+      }
+      return false;
+    };
+
+    const getTimestamp = (row: any) => {
+      const ts = row.created_at || `${row.fecha || ""}T${row.hora || "00:00:00"}`;
+      const ms = new Date(ts).getTime();
+      return Number.isFinite(ms) ? ms : 0;
+    };
+
+    for (const row of rows || []) {
+      if (!row?.estudiante_id) continue;
+      const exact = isExactMatch(row);
+      const general = isGeneralOrNull(row);
+      if (!exact && !general && normTarget !== "GENERAL") continue;
+
+      const sid = String(row.estudiante_id);
+      const prev = map.get(sid);
+      if (!prev) {
+        map.set(sid, row);
+        continue;
+      }
+      const prevExact = isExactMatch(prev);
+      if (exact && !prevExact) {
+        map.set(sid, row);
+      } else if (exact === prevExact && getTimestamp(row) >= getTimestamp(prev)) {
+        map.set(sid, row);
+      }
+    }
+    return map;
+  };
+
   const fetchAttendanceData = async (
     courseId: string,
     targetDate: string = selectedDate,
@@ -293,29 +356,20 @@ export default function HybridAttendancePage() {
 
       if (stErr) throw stErr;
 
-      let { data: attendanceData, error: atErr } = await (supabase
+      const { data: attendanceData, error: atErr } = await (supabase
         .from("asistencias") as any)
         .select("*")
         .eq("curso_id", courseId)
-        .eq("fecha", targetDate)
-        .eq("asignatura", targetSubject || "GENERAL");
-
-      if (atErr && /asignatura/i.test(atErr.message || "")) {
-        const fallback = await supabase
-          .from("asistencias")
-          .select("*")
-          .eq("curso_id", courseId)
-          .eq("fecha", targetDate);
-        attendanceData = fallback.data;
-        atErr = fallback.error;
-      }
+        .eq("fecha", targetDate);
 
       if (atErr) throw atErr;
 
-      const attendanceMap = new Map<string, any>();
-      (attendanceData || []).forEach((att: any) => {
-        attendanceMap.set(att.estudiante_id, att);
-      });
+      const subjId = courseSubjectIdMap[courseId]?.[targetSubject] || null;
+      const attendanceMap = pickBestAttendanceByStudent(
+        attendanceData || [],
+        targetSubject,
+        subjId
+      );
 
       const selectedCourse = courses.find((c) => c.id === courseId);
       const rows: StudentRowState[] = (studentsData || []).map((st: any) => {
@@ -373,7 +427,16 @@ export default function HybridAttendancePage() {
           if (!newOrUpdated) return;
 
           const rowSubject = newOrUpdated.asignatura || "GENERAL";
-          if (newOrUpdated.fecha === selectedDate && rowSubject === selectedSubject) {
+          const matchesSubject =
+            (selectedSubjectId && newOrUpdated.asignatura_id === selectedSubjectId) ||
+            newOrUpdated.asignatura_id == null ||
+            rowSubject === selectedSubject ||
+            rowSubject === "GENERAL";
+          if (
+            newOrUpdated.curso_id === selectedCourseId &&
+            newOrUpdated.fecha === selectedDate &&
+            matchesSubject
+          ) {
             setStudentsState((prev) =>
               prev.map((student) => {
                 if (student.id === newOrUpdated.estudiante_id) {
@@ -489,28 +552,22 @@ export default function HybridAttendancePage() {
     }>
   ): Promise<{ savedRows: any[]; updatedCount: number; insertedCount: number }> => {
     const activeSubject = selectedSubject || "GENERAL";
-    let { data: existingRows, error: fetchErr } = await (supabase
+    const { data: existingRows, error: fetchErr } = await (supabase
       .from("asistencias") as any)
-      .select("id, estudiante_id")
+      .select("id, estudiante_id, asignatura, asignatura_id, fecha, hora, created_at")
       .eq("curso_id", selectedCourseId)
-      .eq("fecha", selectedDate)
-      .eq("asignatura", activeSubject);
-
-    if (fetchErr && /asignatura/i.test(fetchErr.message || "")) {
-      const fallback = await supabase
-        .from("asistencias")
-        .select("id, estudiante_id")
-        .eq("curso_id", selectedCourseId)
-        .eq("fecha", selectedDate);
-      existingRows = fallback.data;
-      fetchErr = fallback.error;
-    }
+      .eq("fecha", selectedDate);
 
     if (fetchErr) throw fetchErr;
 
+    const bestExistingMap = pickBestAttendanceByStudent(
+      existingRows || [],
+      activeSubject,
+      selectedSubjectId
+    );
     const existingIdByStudent = new Map<string, string>();
-    (existingRows || []).forEach((row: any) => {
-      existingIdByStudent.set(String(row.estudiante_id), String(row.id));
+    bestExistingMap.forEach((row, sid) => {
+      existingIdByStudent.set(sid, String(row.id));
     });
 
     const toUpdate: Array<{ id: string; payload: Record<string, any> }> = [];
@@ -743,9 +800,8 @@ export default function HybridAttendancePage() {
 
       let { data: monthRecords, error } = await (supabase
         .from("asistencias") as any)
-        .select("estudiante_id, fecha, estado, asignatura")
+        .select("estudiante_id, fecha, estado, asignatura, asignatura_id")
         .eq("curso_id", selectedCourseId)
-        .eq("asignatura", selectedSubject || "GENERAL")
         .gte("fecha", fromDate)
         .lte("fecha", toDate);
 
@@ -761,6 +817,14 @@ export default function HybridAttendancePage() {
       }
 
       if (error) throw error;
+
+      const normSelSubj = String(selectedSubject || "GENERAL").trim().toUpperCase();
+      monthRecords = (monthRecords || []).filter((r: any) => {
+        if (selectedSubjectId && r.asignatura_id === selectedSubjectId) return true;
+        if (r.asignatura_id == null) return true;
+        const rSubj = String(r.asignatura || "").trim().toUpperCase();
+        return !rSubj || rSubj === "GENERAL" || rSubj === normSelSubj;
+      });
 
       const courseObj = courses.find((c) => c.id === selectedCourseId);
       const res = await fetch("/api/export/asistencia", {
