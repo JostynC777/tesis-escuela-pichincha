@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import * as XLSX from "xlsx";
 import { supabase } from "@/lib/supabase";
+import { exportarHorarioCursoExcel } from "@/lib/exportHorarioExcel";
 import { getUserCourseScope } from "@/lib/roleScope";
 import { translateSupabaseError } from "@/lib/errorMessages";
 import { validateUploadFile } from "@/lib/formValidation";
@@ -466,49 +466,21 @@ export default function HorariosClasesPage() {
     return rows;
   }, [studentCourseBlocks, selectedStudentCurso]);
 
-  const handleExportStudentScheduleExcel = () => {
-    if (studentScheduleRows.length === 0) return;
-    const aoa: any[][] = [
-      ['UNIDAD EDUCATIVA "PICHINCHA" - AMIE 17H01836'],
-      ["HORARIO GENERAL DE ESTUDIANTES"],
-      [`GRADO: ${selectedStudentCurso}`, "", `DOCENTE TUTOR: ${selectedStudentTutor}`],
-      [],
-      ["HORAS", "TIEMPO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES"],
-    ];
-
-    for (const r of studentScheduleRows) {
-      if (r.type === "recreo") {
-        aoa.push(["", r.tiempo, "RECREO", "RECREO", "RECREO", "RECREO", "RECREO"]);
-      } else {
-        aoa.push([
-          r.horaNum,
-          r.tiempo,
-          r.days[1] || "",
-          r.days[2] || "",
-          r.days[3] || "",
-          r.days[4] || "",
-          r.days[5] || "",
-        ]);
-      }
+  const handleExportStudentScheduleExcel = async () => {
+    const courseBlocks = studentCourseBlocks.filter(
+      (b) => b.curso_nombre === selectedStudentCurso
+    );
+    if (courseBlocks.length === 0) return;
+    try {
+      await exportarHorarioCursoExcel({
+        cursoNombre: selectedStudentCurso,
+        docenteNombre: selectedStudentTutor,
+        bloques: courseBlocks,
+      });
+      showToast("Horario exportado a Excel con formato institucional.", "success");
+    } catch (err: any) {
+      showToast("Error al exportar Excel: " + (err?.message || ""), "error");
     }
-
-    aoa.push([]);
-    aoa.push(["ELABORADO POR: _______________________", "", "", "APROBADO POR (RECTORADO): _______________________"]);
-
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws["!cols"] = [
-      { wch: 8 },
-      { wch: 16 },
-      { wch: 24 },
-      { wch: 24 },
-      { wch: 24 },
-      { wch: 24 },
-      { wch: 24 },
-    ];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Horario");
-    const safeCourse = (selectedStudentCurso || "Curso").replace(/[^a-zA-Z0-9]/g, "_");
-    XLSX.writeFile(wb, `Horario_Estudiantes_${safeCourse}.xlsx`);
   };
 
   const visibleHorarios = useMemo(() => {
@@ -1065,7 +1037,7 @@ export default function HorariosClasesPage() {
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs disabled:opacity-50"
                   >
                     <FileSpreadsheet className="w-4 h-4" />
-                    <span>Exportar Excel</span>
+                    <span>Descargar Excel</span>
                   </button>
 
                   <button
